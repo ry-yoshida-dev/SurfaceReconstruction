@@ -4,10 +4,13 @@ from dataclasses import dataclass, field
 
 import torch
 
+from ..kernel_backend import KernelBackend
 from ..oriented_points import OrientedPoints
 from ..unit_cube import UnitCube
 from .conjugate_gradient import ConjugateGradient
 from .indicator_function import IndicatorFunction
+from .laplacian_kernel import LaplacianKernel
+from .laplacian_kernels import MetalLaplacianKernel, TensorLaplacianKernel
 from .level_samples import LevelSamples
 from .level_stencil import LevelStencil
 from .level_system import LevelSystem
@@ -37,6 +40,14 @@ class ScreenedPoisson:
     """
 
     parameters: PoissonParameters = field(default_factory=PoissonParameters)
+
+    def _kernel(self, backend: KernelBackend) -> LaplacianKernel:
+        """Return the implementation of the stiffness matrix of a concrete backend."""
+        match backend:
+            case KernelBackend.METAL:
+                return MetalLaplacianKernel()
+            case KernelBackend.TENSOR | KernelBackend.AUTO:
+                return TensorLaplacianKernel()
 
     def reconstruct(self, points: OrientedPoints) -> IndicatorFunction:
         """
@@ -96,7 +107,7 @@ class ScreenedPoisson:
         constraints.reverse()
 
         solver = ConjugateGradient(parameters.iterations, parameters.tolerance)
-        kernel = parameters.kernel_backend.build(device, dtype)
+        kernel = self._kernel(parameters.kernel_backend.resolve(device, dtype))
         coefficients: list[torch.Tensor] = []
         coarser = torch.zeros(0, dtype=dtype, device=device)
         for level, constraint in zip(octree.levels, constraints, strict=True):

@@ -3,8 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from ..device import Device
+from ..kernel_backend import KernelBackend
 from ..precision import Precision
-from .kernel_backend import KernelBackend
 
 
 @dataclass(frozen=True)

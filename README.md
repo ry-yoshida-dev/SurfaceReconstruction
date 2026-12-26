@@ -2,11 +2,13 @@
 
 ## Overview
 
-SurfaceReconstruction turns point clouds into triangle meshes, such as the dense points of [MultiViewStereo](https://github.com/ry-yoshida-dev/MultiViewStereo).
+SurfaceReconstruction turns point clouds into triangle meshes, such as the dense points of [MultiViewStereo](https://github.com/ry-yoshida-dev/MultiViewStereo). Two meshing methods are available: screened Poisson reconstruction, from points with normals, gives smooth closed surfaces and copes with noise and gaps; Delaunay graph cut, from points with the cameras that saw them, keeps sharp detail and thin structures.
 
 Screened Poisson reconstruction (Kazhdan and Hoppe, 2013) fits an indicator function whose gradient matches the sample normals and whose values at the samples agree. The function is a sum of quadratic B-splines over an adaptive octree: each sample sits at the finest depth whose cell holds enough samples, so sparse regions come out smoother, and the domain's faces are free boundaries, so open scenes need no closing surface. Every depth is stored as a sparse grid of 8^3 bricks; the normal equations are solved from coarse to fine with conjugate gradients, each depth correcting the coarser function, which enters exactly through the two-scale relation of the B-splines. Marching cubes then triangulates the cells that the surface crosses, found from coarse to fine and grown until no crossing is left open, so the mesh is watertight.
 
-It runs on PyTorch, on CUDA, Apple GPUs, or the CPU. On Apple GPUs the stiffness matrix runs in one Metal kernel, which sums the 125 neighbors of a node in registers, tens of times faster than tensor operations.
+Delaunay graph cut (Labatut et al., 2009, as COLMAP implements it) labels every tetrahedron of the samples' Delaunay tetrahedralization inside or outside by a minimum cut. Each line of sight from a camera to a point it saw makes the facets it crosses costly to cut, less near the point, links the camera's cell to the outside, and links the cell just behind the point to the inside; a surface quality term favors facets whose two circumspheres are nearly tangent. Infinite cells beyond the convex hull, smoothed across hull edges, let lines of sight leave the hull and keep hull facets that no line of sight reaches in step with their neighbors. The surface is the facets between inside and outside, through the samples themselves.
+
+It runs on PyTorch, on CUDA, Apple GPUs, or the CPU. On Apple GPUs the stiffness matrix runs in one Metal kernel, which sums the 125 neighbors of a node in registers, tens of times faster than tensor operations, and each line of sight walks the tetrahedralization in its own Metal thread.
 
 Unsupported surface, where the reconstruction closes open borders, is trimmed by its distance to the samples relative to their local spacing; small components are dropped; vertices take the colors of the nearest samples.
 
@@ -15,6 +17,7 @@ Unsupported surface, where the reconstruction closes open borders, is trimmed by
 | `Device` | `AUTO`, `CPU`, `CUDA`, `MPS` |
 | `Precision` | `SINGLE`, `DOUBLE` |
 | `KernelBackend` | `AUTO`, `TENSOR`, `METAL` |
+| `MaximumFlowMethod` (GraphAnalysis) | `DINIC`, `EDMONDS_KARP` |
 
 ## Installation
 
@@ -49,3 +52,20 @@ mesh.write_ply("mesh.ply")
 ```
 
 `IndicatorFunction.evaluate` gives the function at any world points; it is below `iso_value` inside the surface. Points can carry `weights`, such as the number of views that agree on each, which scale the surface area each one stands for.
+
+Mesh points that carry the cameras that saw them by graph cut:
+
+```python
+from surface_reconstruction import (
+    DelaunayGraphCut,
+    GraphCutParameters,
+    OrientedPoints,
+    PointVisibility,
+)
+
+visibility = PointVisibility.from_pairs(
+    camera_centers, point_indices, view_indices, len(points)
+)
+samples = OrientedPoints(points, normals, colors, visibility=visibility)
+mesh = DelaunayGraphCut(GraphCutParameters(sigma_factor=0.5)).reconstruct(samples)
+```

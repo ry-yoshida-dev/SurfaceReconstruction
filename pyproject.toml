@@ -26,6 +26,7 @@ dependencies = [
     "scipy>=1.15",
     "torch>=2.9",
     "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git",
+    "graph-analysis @ git+https://github.com/ry-yoshida-dev/GraphAnalysis.git",
 ]
 
 [project.urls]
@@ -36,7 +37,11 @@ dependencies = [
 where = ["src"]
 
 [tool.setuptools.package-data]
-surface_reconstruction = ["py.typed", "poisson/laplacian_kernels/*.metal"]
+surface_reconstruction = [
+    "py.typed",
+    "poisson/laplacian_kernels/*.metal",
+    "delaunay/ray_walkers/*.metal",
+]
 
 [tool.uv]
 exclude-newer = "7 days"

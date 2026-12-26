@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 from array_type import Float64Array, UInt8Array
 
+from .point_visibility import PointVisibility
+
 
 @dataclass(frozen=True, eq=False)
 class OrientedPoints:
@@ -22,18 +24,21 @@ class OrientedPoints:
     weights : Float64Array or None, default None
         Positive confidences with shape (P,), such as the number of views that agree
         on each point; None weighs every point by one.
+    visibility : PointVisibility or None, default None
+        Cameras that observed each point, which visibility-based meshing needs.
 
     Raises
     ------
     ValueError
-        If the shapes disagree, a value is not finite, a normal has zero length, or a
-        weight is not positive.
+        If the shapes disagree, a value is not finite, a normal has zero length, a
+        weight is not positive, or the visibility is of another number of points.
     """
 
     points: Float64Array
     normals: Float64Array
     colors: UInt8Array | None = None
     weights: Float64Array | None = None
+    visibility: PointVisibility | None = None
 
     def __post_init__(self) -> None:
         """Validate the arrays and store normalized read-only copies."""
@@ -64,6 +69,8 @@ class OrientedPoints:
                 raise ValueError("Invalid points: weights must be finite and positive.")
             arrays.append(weights)
             object.__setattr__(self, "weights", weights)
+        if self.visibility is not None and self.visibility.point_count != len(points):
+            raise ValueError("Invalid points: the visibility must cover every point.")
         for array in arrays:
             array.setflags(write=False)
 

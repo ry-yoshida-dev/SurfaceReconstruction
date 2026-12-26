@@ -24,4 +24,3 @@ Screened Poisson reconstruction on an adaptive octree of quadratic B-splines, an
 | [level_system.py](level_system.py) | `LevelSystem`: the normal equations of the unknown nodes of a level |
 | [conjugate_gradient.py](conjugate_gradient.py) | `ConjugateGradient`: Jacobi-preconditioned conjugate gradients |
 | [laplacian_kernel.py](laplacian_kernel.py) | `LaplacianKernel`: the stiffness matrix applied at the unknown nodes |
-| [kernel_backend.py](kernel_backend.py) | `KernelBackend`: which `LaplacianKernel` the solver uses |

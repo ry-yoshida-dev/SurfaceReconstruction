@@ -171,11 +171,10 @@ def test_metal_kernel_matches_the_tensor_kernel() -> None:
 
 def test_backend_selection() -> None:
     cpu = torch.device("cpu")
-    assert isinstance(
-        KernelBackend.AUTO.build(cpu, torch.float32), TensorLaplacianKernel
-    )
+    assert KernelBackend.AUTO.resolve(cpu, torch.float32) is KernelBackend.TENSOR
+    assert KernelBackend.AUTO.resolve(cpu, torch.float64) is KernelBackend.TENSOR
     with pytest.raises(ValueError, match="METAL"):
-        _ = KernelBackend.METAL.build(cpu, torch.float32)
+        _ = KernelBackend.METAL.resolve(cpu, torch.float32)
 
 
 def test_marching_cubes_table() -> None:
