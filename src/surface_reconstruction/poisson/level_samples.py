@@ -1,20 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import torch
 
-from .brick_level import HALO_SIZE, BrickLevel
+from .brick_level import HALO, HALO_SIZE, BrickLevel
 from .bspline_integrals import BRICK_SIZE
-
-
-def _bspline(t: torch.Tensor) -> torch.Tensor:
-    """Evaluate the centered quadratic B-spline on a tensor."""
-    a = torch.abs(t)
-    return torch.where(
-        a < 0.5, 0.75 - a**2, torch.where(a < 1.5, 0.5 * (1.5 - a) ** 2, 0.0)
-    )
-
+from .quadratic_bspline import quadratic_bspline_tensor
 
 _OFFSETS = torch.arange(3, dtype=torch.int64)
 _HALO_OFFSETS = (
@@ -31,7 +23,8 @@ class LevelSamples:
 
     A point in cell c of the depth lies in the support of nodes c - 1, c, and c + 1
     along each axis: 27 B-splines in all. Points whose center node falls outside the
-    grid touch no unknown node and are dropped.
+    grid touch no unknown node and are dropped. The nodes and weights are computed
+    once, since the solver evaluates and splats the same points many times.
 
     Parameters
     ----------
@@ -39,21 +32,17 @@ class LevelSamples:
         Level of the samples.
     point_index : torch.Tensor
         Index of every kept point among the given points, int64 (K,).
-    halo_base : torch.Tensor
-        Index in the bricks with halos of the first of the 27 nodes of every kept
-        point, int64 (K,).
+    nodes : torch.Tensor
+        Index into the padded coefficient vector of the 27 nodes of every kept
+        point, int64 (K, 27); nodes outside the grid hold the sentinel.
     weights : torch.Tensor
-        B-spline values of the three nodes along each axis, (K, 3, 3).
-    node_offsets : torch.Tensor
-        Offsets in the bricks with halos from the first node to each of the 27,
-        int64 (27,).
+        B-spline values of the 27 nodes at every kept point, (K, 27).
     """
 
     level: BrickLevel
     point_index: torch.Tensor
-    halo_base: torch.Tensor
+    nodes: torch.Tensor
     weights: torch.Tensor
-    node_offsets: torch.Tensor
 
     @classmethod
     def locate(cls, level: BrickLevel, points: torch.Tensor) -> LevelSamples:
@@ -78,58 +67,85 @@ class LevelSamples:
         fractions = scaled - cells.to(points.dtype)
         centers = cells + 1
         index = level.lookup(centers)
-        is_kept = index < level.size
-        point_index = torch.nonzero(is_kept).reshape(-1)
+        point_index = torch.nonzero(index < level.size).reshape(-1)
         index = index[point_index]
-        centers = centers[point_index]
-        fractions = fractions[point_index]
-        local = centers % BRICK_SIZE
+        local = centers[point_index] % BRICK_SIZE + HALO - 1
         bricks = torch.div(index, BRICK_SIZE**3, rounding_mode="floor")
         halo_base = (
-            ((bricks * HALO_SIZE + local[:, 0] + 1) * HALO_SIZE + local[:, 1] + 1)
-            * HALO_SIZE
-            + local[:, 2]
-            + 1
+            (bricks * HALO_SIZE + local[:, 0]) * HALO_SIZE + local[:, 1]
+        ) * HALO_SIZE + local[:, 2]
+        offsets = _HALO_OFFSETS.to(points.device)
+        nodes = level.halo_index[halo_base[:, None] + offsets]
+        steps = torch.arange(3, dtype=points.dtype, device=points.device)
+        w = quadratic_bspline_tensor(fractions[point_index][:, :, None] + 0.5 - steps)
+        weights = (
+            w[:, 0, :, None, None] * w[:, 1, None, :, None] * w[:, 2, None, None, :]
         )
-        nodes = torch.arange(3, dtype=points.dtype, device=points.device)
-        weights = _bspline(fractions[:, :, None] + 0.5 - nodes)
         return cls(
             level=level,
             point_index=point_index,
-            halo_base=halo_base,
-            weights=weights,
-            node_offsets=_HALO_OFFSETS.to(points.device),
+            nodes=nodes,
+            weights=weights.reshape(-1, 27),
         )
 
     def __len__(self) -> int:
         """Return the number of kept points K."""
         return len(self.point_index)
 
-    def _indices_and_weights(self) -> tuple[torch.Tensor, torch.Tensor]:
-        """Return the halo indices and the weights of the 27 nodes, (K, 27) each."""
-        indices = self.halo_base[:, None] + self.node_offsets
-        w = self.weights
-        weights = (
-            w[:, 0, :, None, None] * w[:, 1, None, :, None] * w[:, 2, None, None, :]
-        )
-        return indices, weights.reshape(-1, 27)
+    def touching(self, is_node: torch.Tensor) -> LevelSamples:
+        """
+        Keep the points whose B-splines reach at least one of the given nodes.
 
-    def evaluate(self, halo: torch.Tensor) -> torch.Tensor:
+        Parameters
+        ----------
+        is_node : torch.Tensor
+            Whether each node of the level counts, bool (B * 512,).
+
+        Returns
+        -------
+        LevelSamples
+            The points that reach a counted node.
+        """
+        is_padded = torch.nn.functional.pad(is_node, (0, 1))
+        kept = torch.nonzero(torch.any(is_padded[self.nodes], dim=1)).reshape(-1)
+        return replace(
+            self,
+            point_index=self.point_index[kept],
+            nodes=self.nodes[kept],
+            weights=self.weights[kept],
+        )
+
+    def evaluate(self, values: torch.Tensor) -> torch.Tensor:
         """
         Evaluate the function of the level's B-splines at the kept points.
 
         Parameters
         ----------
-        halo : torch.Tensor
-            Coefficients of every brick with its halo, (B, 12, 12, 12).
+        values : torch.Tensor
+            Coefficient vector of the level, (B * 512,).
 
         Returns
         -------
         torch.Tensor
             Values with shape (K,).
         """
-        indices, weights = self._indices_and_weights()
-        return torch.sum(halo.reshape(-1)[indices] * weights, dim=1)
+        return self.evaluate_padded(self.level.pad(values))
+
+    def evaluate_padded(self, padded: torch.Tensor) -> torch.Tensor:
+        """
+        Evaluate the function at the kept points from an already padded vector.
+
+        Parameters
+        ----------
+        padded : torch.Tensor
+            Coefficient vector of the level with its trailing zero, (B * 512 + 1,).
+
+        Returns
+        -------
+        torch.Tensor
+            Values with shape (K,).
+        """
+        return torch.sum(padded[self.nodes] * self.weights, dim=1)
 
     def splat_squares(self, values: torch.Tensor) -> torch.Tensor:
         """
@@ -146,14 +162,7 @@ class LevelSamples:
             Sums with shape (B * 512,): the diagonal of the point operator that
             :meth:`evaluate` and :meth:`splat` compose.
         """
-        indices, weights = self._indices_and_weights()
-        owners = self.level.halo_index[indices].reshape(-1)
-        size = self.level.size
-        accumulated = torch.zeros(size + 1, dtype=weights.dtype, device=weights.device)
-        _ = accumulated.index_add_(
-            0, owners, (weights**2 * values[:, None]).reshape(-1)
-        )
-        return accumulated[:size]
+        return self._accumulate(self.weights**2 * values[:, None])
 
     def splat(self, values: torch.Tensor) -> torch.Tensor:
         """
@@ -169,21 +178,34 @@ class LevelSamples:
         torch.Tensor
             Sums with shape (B * 512,) or (C, B * 512).
         """
-        indices, weights = self._indices_and_weights()
-        owners = self.level.halo_index[indices].reshape(-1)
-        size = self.level.size
         if values.ndim == 1:
-            accumulated = torch.zeros(
-                size + 1, dtype=weights.dtype, device=weights.device
-            )
-            _ = accumulated.index_add_(
-                0, owners, (weights * values[:, None]).reshape(-1)
-            )
-            return accumulated[:size]
-        channels = values.shape[1]
+            return self._accumulate(self.weights * values[:, None])
+        return self._accumulate(self.weights[:, :, None] * values[:, None, :])
+
+    def _accumulate(self, contributions: torch.Tensor) -> torch.Tensor:
+        """
+        Sum contributions of the 27 nodes of every point into the nodes.
+
+        Parameters
+        ----------
+        contributions : torch.Tensor
+            Contributions with shape (K, 27) or (K, 27, C).
+
+        Returns
+        -------
+        torch.Tensor
+            Sums with shape (B * 512,) or (C, B * 512).
+        """
+        size = self.level.size
+        trailing = contributions.shape[2:]
         accumulated = torch.zeros(
-            (size + 1, channels), dtype=weights.dtype, device=weights.device
+            (size + 1, *trailing),
+            dtype=contributions.dtype,
+            device=contributions.device,
         )
-        contributions = weights[:, :, None] * values[:, None, :]
-        _ = accumulated.index_add_(0, owners, contributions.reshape(-1, channels))
+        _ = accumulated.index_add_(
+            0, self.nodes.reshape(-1), contributions.reshape(-1, *trailing)
+        )
+        if contributions.ndim == 2:
+            return accumulated[:size]
         return accumulated[:size].T.contiguous()

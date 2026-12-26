@@ -64,7 +64,7 @@ class PoissonOctree:
         weights : Float64Array
             Positive sample weights, (P,).
         max_depth : int
-            Finest depth.
+            Finest depth; the octree stops at the finest depth that holds a sample.
         full_depth : int
             Depth down to which every node is unknown.
         samples_per_node : float
@@ -101,7 +101,9 @@ class PoissonOctree:
             np.meshgrid(*(np.arange(3, dtype=np.int64),) * 3, indexing="ij"), axis=-1
         ).reshape(-1, 3)
         levels: list[BrickLevel] = []
-        for depth in range(max_depth + 1):
+        # Depths that no sample reaches would hold no unknowns.
+        deepest = max(full_depth, int(np.max(depths, initial=full_depth)))
+        for depth in range(deepest + 1):
             if depth <= full_depth:
                 axis = np.arange((1 << depth) + 2, dtype=np.int64)
                 nodes = np.stack(

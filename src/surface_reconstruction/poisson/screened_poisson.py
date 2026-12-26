@@ -7,6 +7,7 @@ import torch
 from ..kernel_backend import KernelBackend
 from ..oriented_points import OrientedPoints
 from ..unit_cube import UnitCube
+from .brick_level import BrickLevel
 from .conjugate_gradient import ConjugateGradient
 from .indicator_function import IndicatorFunction
 from .laplacian_kernel import LaplacianKernel
@@ -49,6 +50,11 @@ class ScreenedPoisson:
             case KernelBackend.TENSOR | KernelBackend.AUTO:
                 return TensorLaplacianKernel()
 
+    def _divergence(self, level: BrickLevel, field: torch.Tensor) -> torch.Tensor:
+        """Return the constraints that a field of a level puts on its nodes."""
+        halos = torch.stack([level.halo(component) for component in field])
+        return LevelStencil(level).divergence(halos)
+
     def reconstruct(self, points: OrientedPoints) -> IndicatorFunction:
         """
         Reconstruct the indicator function of oriented points.
@@ -86,18 +92,25 @@ class ScreenedPoisson:
         normal_field = torch.tensor(points.normals, dtype=dtype, device=device)
         normal_field = normal_field * areas[:, None]
 
+        # The field of the samples at each depth, in that depth's B-splines.
+        fields: list[torch.Tensor | None] = []
+        for level in octree.levels:
+            at_depth = torch.nonzero(torch.eq(sample_depths, level.depth)).reshape(-1)
+            if len(at_depth) == 0:
+                fields.append(None)
+                continue
+            samples = LevelSamples.locate(level, positions[at_depth])
+            field_values = normal_field[at_depth][samples.point_index]
+            fields.append(samples.splat(field_values * 2.0 ** (3 * level.depth)))
+        # A node's constraint integrates its gradient against the whole field. The
+        # field of finer depths enters through the two-scale relation, restricted
+        # depth by depth; that of coarser depths, prolonged to the node's depth.
         constraints: list[torch.Tensor] = []
         for level in reversed(octree.levels):
-            at_depth = torch.nonzero(torch.eq(sample_depths, level.depth)).reshape(-1)
+            field = fields[level.depth]
             divergence = torch.zeros(level.size, dtype=dtype, device=device)
-            if len(at_depth) > 0:
-                samples = LevelSamples.locate(level, positions[at_depth])
-                field_values = normal_field[at_depth][samples.point_index]
-                field_values = field_values * 2.0 ** (3 * level.depth)
-                halos = torch.stack(
-                    [level.halo(component) for component in samples.splat(field_values)]
-                )
-                divergence = LevelStencil(level).divergence(halos)
+            if field is not None:
+                divergence = self._divergence(level, field)
             if constraints:
                 finer = octree.levels[level.depth + 1]
                 divergence = divergence + LevelTransfer(finer).restrict(
@@ -105,13 +118,29 @@ class ScreenedPoisson:
                 )
             constraints.append(divergence)
         constraints.reverse()
+        coarse_field: torch.Tensor | None = None
+        for level in octree.levels[1:]:
+            below = fields[level.depth - 1]
+            if below is not None:
+                coarse_field = below if coarse_field is None else coarse_field + below
+            if coarse_field is not None:
+                transfer = LevelTransfer(level)
+                coarse_field = torch.stack(
+                    [transfer.prolong(component) for component in coarse_field]
+                )
+                constraints[level.depth] = constraints[level.depth] + self._divergence(
+                    level, coarse_field
+                )
 
-        solver = ConjugateGradient(parameters.iterations, parameters.tolerance)
+        solver = ConjugateGradient(
+            parameters.iterations, parameters.tolerance, parameters.check_interval
+        )
         kernel = self._kernel(parameters.kernel_backend.resolve(device, dtype))
         coefficients: list[torch.Tensor] = []
         coarser = torch.zeros(0, dtype=dtype, device=device)
         for level, constraint in zip(octree.levels, constraints, strict=True):
-            samples = LevelSamples.locate(level, positions)
+            # Samples that reach no unknown node add nothing to the system.
+            samples = LevelSamples.locate(level, positions).touching(level.is_unknown)
             screening = (
                 parameters.screening_weight
                 * 2.0**level.depth

@@ -38,7 +38,7 @@ class IndicatorFunction:
     levels: tuple[BrickLevel, ...]
     coefficients: tuple[torch.Tensor, ...]
     iso_value: float
-    _halos: dict[int, torch.Tensor] = field(
+    _padded: dict[int, torch.Tensor] = field(
         default_factory=dict, init=False, repr=False
     )
 
@@ -57,11 +57,11 @@ class IndicatorFunction:
         """Return the floating type of the coefficients."""
         return self.coefficients[0].dtype
 
-    def _halo(self, depth: int) -> torch.Tensor:
-        """Return the coefficients of a level brick by brick with halos, cached."""
-        if depth not in self._halos:
-            self._halos[depth] = self.levels[depth].halo(self.coefficients[depth])
-        return self._halos[depth]
+    def _padded_coefficients(self, depth: int) -> torch.Tensor:
+        """Return the coefficients of a level with their trailing zero, cached."""
+        if depth not in self._padded:
+            self._padded[depth] = self.levels[depth].pad(self.coefficients[depth])
+        return self._padded[depth]
 
     def evaluate_unit(
         self, points: torch.Tensor, max_depth: int | None = None
@@ -86,7 +86,9 @@ class IndicatorFunction:
         for depth in range(last + 1):
             samples = LevelSamples.locate(self.levels[depth], points)
             _ = values.index_add_(
-                0, samples.point_index, samples.evaluate(self._halo(depth))
+                0,
+                samples.point_index,
+                samples.evaluate_padded(self._padded_coefficients(depth)),
             )
         return values
 
@@ -102,7 +104,8 @@ class IndicatorFunction:
         Returns
         -------
         Float64Array
-            Values with shape (M,).
+            Values with shape (M,); NaN outside the cube, where the function is not
+            defined.
         """
         unit = self.cube.to_unit(points).reshape(-1, 3)
         values = np.empty(len(unit), dtype=np.float64)
@@ -113,4 +116,5 @@ class IndicatorFunction:
             values[start : start + len(chunk)] = (
                 self.evaluate_unit(chunk).cpu().to(torch.float64).numpy()
             )
-        return values
+        is_inside = np.all((unit >= 0.0) & (unit <= 1.0), axis=1)
+        return np.where(is_inside, values, np.nan)

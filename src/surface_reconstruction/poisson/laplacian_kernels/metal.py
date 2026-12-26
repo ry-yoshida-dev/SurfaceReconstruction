@@ -58,7 +58,7 @@ class MetalLaplacianKernel(LaplacianKernel):
             return result
         _kernel()(
             halo.contiguous(),
-            level.unknown_halo_index.to(torch.int32),
+            level.compact_unknown_halo_index,
             level.unknown_mass.contiguous(),
             level.unknown_stiffness.contiguous(),
             result,

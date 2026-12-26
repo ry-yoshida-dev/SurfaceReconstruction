@@ -10,6 +10,7 @@ from array_type import Float64Array
 from surface_reconstruction import (
     Device,
     KernelBackend,
+    OrientedPoints,
     PoissonParameters,
     Precision,
     ScreenedPoisson,
@@ -99,14 +100,11 @@ def test_prolongation_is_exact_and_restriction_is_its_transpose() -> None:
         coarse_samples = LevelSamples.locate(coarse, queries)
         fine_samples = LevelSamples.locate(fine, queries)
         expected = torch.zeros(len(queries), dtype=torch.float64)
-        expected[coarse_samples.point_index] = coarse_samples.evaluate(
-            coarse.halo(values)
-        )
+        expected[coarse_samples.point_index] = coarse_samples.evaluate(values)
         # Exact wherever the queries touch an unknown node of the finer level.
-        indices, _ = fine_samples._indices_and_weights()  # pyright: ignore[reportPrivateUsage]
-        unknown = fine.pad(fine.is_unknown.to(torch.float64))[fine.halo_index[indices]]
+        unknown = fine.pad(fine.is_unknown.to(torch.float64))[fine_samples.nodes]
         is_checked = torch.sum(unknown, dim=1) > 0
-        actual = fine_samples.evaluate(fine.halo(prolonged))
+        actual = fine_samples.evaluate(prolonged)
         torch.testing.assert_close(
             actual[is_checked], expected[fine_samples.point_index][is_checked]
         )
@@ -249,3 +247,44 @@ def test_plain_poisson_without_screening() -> None:
     mesh = SurfaceExtractor().extract(function)
     radii = np.linalg.norm(mesh.vertices, axis=1)
     assert abs(average(radii) - 1.0) < 0.05
+
+
+def test_octree_stops_where_no_cell_is_full() -> None:
+    samples = sphere(2000, 1.0, np.zeros(3), seed=9)
+    parameters = PoissonParameters(
+        max_depth=8, full_depth=3, samples_per_node=20.0, device=Device.CPU
+    )
+    mesh = SurfaceExtractor().extract(ScreenedPoisson(parameters).reconstruct(samples))
+    assert is_closed_oriented_manifold(mesh)
+    lone = sphere(2, 1.0, np.zeros(3), seed=10)
+    function = ScreenedPoisson(PoissonParameters(device=Device.CPU)).reconstruct(lone)
+    assert function.max_depth == PoissonParameters().full_depth
+
+
+def test_sparse_side_follows_the_coarser_field() -> None:
+    dense = sphere(60000, 1.0, np.zeros(3), seed=11)
+    keep = (dense.points[:, 2] > 0.0) | (
+        np.random.default_rng(12).random(len(dense.points)) < 0.03
+    )
+    samples = OrientedPoints(points=dense.points[keep], normals=dense.normals[keep])
+    parameters = PoissonParameters(
+        max_depth=7,
+        full_depth=4,
+        device=Device.CPU,
+        precision=Precision.DOUBLE,
+        iterations=200,
+        tolerance=1e-8,
+    )
+    mesh = SurfaceExtractor().extract(ScreenedPoisson(parameters).reconstruct(samples))
+    radii = np.linalg.norm(mesh.vertices, axis=1)
+    is_sparse = mesh.vertices[:, 2] < -0.2
+    assert math.sqrt(average((radii[is_sparse] - 1.0) ** 2)) < 1.5e-3
+
+
+def test_function_is_undefined_outside_the_cube() -> None:
+    samples = sphere(3000, 1.0, np.zeros(3), seed=13)
+    function = ScreenedPoisson(
+        PoissonParameters(max_depth=5, device=Device.CPU)
+    ).reconstruct(samples)
+    values = function.evaluate(np.array([[0.0, 0.0, 0.0], [2.0, 0.0, 0.0]]))
+    np.testing.assert_array_equal(np.isnan(values), [False, True])

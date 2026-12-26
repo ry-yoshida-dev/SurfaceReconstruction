@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import cached_property
 
 import numpy as np
 import torch
@@ -254,6 +255,19 @@ class BrickLevel:
             gradient=rows(integrals.gradient),
             parent_index=parent_index,
         )
+
+    @cached_property
+    def compact_unknown_halo_index(self) -> torch.Tensor:
+        """
+        Return the halo index of every unknown node as 32-bit integers, cached.
+
+        Returns
+        -------
+        torch.Tensor
+            :attr:`unknown_halo_index` as int32 (N,), for GPU kernels that read it
+            unsigned: exact while the halos hold fewer than 2^32 values.
+        """
+        return self.unknown_halo_index.to(torch.int32)
 
     @property
     def depth(self) -> int:

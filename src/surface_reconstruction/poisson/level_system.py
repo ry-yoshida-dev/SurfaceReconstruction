@@ -23,7 +23,7 @@ class LevelSystem:
     level : BrickLevel
         Level of the unknowns.
     samples : LevelSamples
-        Samples located in the level.
+        Samples located in the level; only those that reach an unknown node matter.
     screening : torch.Tensor
         Screening weight times the area of every located sample, (K,).
     kernel : LaplacianKernel
@@ -59,7 +59,7 @@ class LevelSystem:
             (N,).
         """
         halo = self.level.halo(values)
-        values_at_samples = self.samples.evaluate(halo)
+        values_at_samples = self.samples.evaluate(values)
         screened = self.samples.splat(self.screening * values_at_samples)
         return self.kernel.apply(self.level, halo) + screened[self.level.unknown_index]
 
