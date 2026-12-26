@@ -37,6 +37,8 @@ def grid(count: int) -> TriangleMesh:
 def test_settings_validation() -> None:
     with pytest.raises(ValueError, match="boundary"):
         _ = QuadricDecimator(boundary_weight=-1.0)
+    with pytest.raises(ValueError, match="color weight"):
+        _ = QuadricDecimator(color_weight=-1.0)
     with pytest.raises(ValueError, match="fraction"):
         _ = QuadricDecimator(candidate_fraction=0.0)
     with pytest.raises(ValueError, match="tolerance"):
@@ -135,6 +137,26 @@ def test_plane_keeps_its_boundary_and_colors() -> None:
     )
     assert largest(np.abs(distance)) < 1e-9
     assert simplified.vertex_colors is not None
-    # Colors follow the linear ramp, up to the projection of moved vertices.
+    # Color quadrics reproduce a linear ramp exactly, up to rounding to 8 bits.
     expected = 255.0 * simplified.vertices[:, 0]
-    assert largest(np.abs(simplified.vertex_colors[:, 0] - expected)) <= 0.05 * 255.0
+    assert largest(np.abs(simplified.vertex_colors[:, 0] - expected)) <= 0.6
+
+
+def test_color_boundary_survives_decimation() -> None:
+    mesh = grid(40)
+    is_right = mesh.vertices[:, 0] > 0.5 + 1e-9
+    colors = np.where(is_right[:, None], 255, 0).astype(np.uint8) * np.ones(
+        (1, 3), dtype=np.uint8
+    )
+    colored = TriangleMesh(mesh.vertices, mesh.faces, colors)
+    with_color = QuadricDecimator().decimate(colored, 200)
+    without_color = QuadricDecimator(color_weight=0.0).decimate(colored, 200)
+
+    def mixed_area(simplified: TriangleMesh) -> float:
+        """Return the area of the faces whose corners disagree in color."""
+        assert simplified.vertex_colors is not None
+        red = simplified.vertex_colors[simplified.faces, 0].astype(np.int64)
+        is_mixed = np.not_equal(np.min(red, axis=1), np.max(red, axis=1))
+        return float(np.sum(simplified.face_areas[is_mixed]))
+
+    assert mixed_area(with_color) < 0.5 * mixed_area(without_color)

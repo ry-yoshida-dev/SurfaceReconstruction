@@ -11,6 +11,7 @@ from ..mesh.triangle_mesh import TriangleMesh
 from ..mesh.vertex_faces import VertexFaces
 from .collapse_placement import CollapsePlacement
 from .collapse_validity import CollapseValidity
+from .color_quadrics import ColorQuadrics
 from .independent_collapses import IndependentCollapses
 from .vertex_quadrics import VertexQuadrics
 
@@ -33,8 +34,9 @@ class QuadricDecimator:
     together those whose neighborhoods do not overlap, each the cheapest around it;
     the surviving vertex sums the quadrics of both. So the order of collapses follows
     their errors as in the sequential algorithm, while each round is a handful of
-    array operations. Vertex colors are interpolated along each edge at the
-    projection of the new position.
+    array operations. Vertex colors enter the error as quadrics of their own
+    (Hoppe, 1999), so collapses respect color boundaries, and the new vertex takes
+    the colors that the faces around the edge had at its position.
 
     Parameters
     ----------
@@ -44,6 +46,10 @@ class QuadricDecimator:
     candidate_fraction : float, default 0.25
         Fraction of the edges, cheapest first, that may collapse in one round;
         smaller fractions follow the error order more closely in more rounds.
+    color_weight : float, default 1.0
+        Weight of the color error: a difference over the full color range costs as
+        much as a distance of this many mean edge lengths of the input. Zero places
+        vertices by geometry alone; colors still follow the faces.
     placement : CollapsePlacement, default CollapsePlacement()
         Position that each edge collapses into.
     validity : CollapseValidity, default CollapseValidity()
@@ -57,6 +63,7 @@ class QuadricDecimator:
 
     boundary_weight: float = 1.0
     candidate_fraction: float = 0.25
+    color_weight: float = 1.0
     placement: CollapsePlacement = field(default_factory=CollapsePlacement)
     validity: CollapseValidity = field(default_factory=CollapseValidity)
 
@@ -66,6 +73,8 @@ class QuadricDecimator:
             raise ValueError("Invalid boundary weight: it must be nonnegative.")
         if not 0.0 < self.candidate_fraction <= 1.0:
             raise ValueError("Invalid candidate fraction: it must be in (0, 1].")
+        if not self.color_weight >= 0.0:
+            raise ValueError("Invalid color weight: it must be nonnegative.")
 
     def decimate(self, mesh: TriangleMesh, face_count: int) -> TriangleMesh:
         """
@@ -92,15 +101,24 @@ class QuadricDecimator:
             raise ValueError("Invalid face count: it must be nonnegative.")
         vertices = mesh.vertices.copy()
         faces = mesh.faces.copy()
-        colors: Float64Array | None = (
-            None
-            if mesh.vertex_colors is None
-            else mesh.vertex_colors.astype(np.float64)
-        )
         count = len(vertices)
+        initial_edges = MeshEdges.of(faces, count)
         quadrics = VertexQuadrics.of(
-            vertices, faces, MeshEdges.of(faces, count), self.boundary_weight
+            vertices, faces, initial_edges, self.boundary_weight
         ).matrices
+        colors: Float64Array | None = None
+        color_quadrics: ColorQuadrics | None = None
+        color_scale = 0.0
+        if mesh.vertex_colors is not None:
+            colors = mesh.vertex_colors.astype(np.float64) / 255.0
+            color_quadrics = ColorQuadrics.of(vertices, faces, colors)
+            spans = (
+                vertices[initial_edges.edges[:, 1]]
+                - vertices[initial_edges.edges[:, 0]]
+            )
+            lengths = np.sqrt(np.sum(spans**2, axis=1))
+            mean_length = float(np.mean(lengths)) if len(lengths) > 0 else 0.0
+            color_scale = (self.color_weight * mean_length) ** 2
         # Prices of the last round, by edge key, and the vertices changed since.
         priced_keys = np.zeros(0, dtype=np.int64)
         priced_positions = np.zeros((0, 3), dtype=np.float64)
@@ -122,8 +140,13 @@ class QuadricDecimator:
             positions[~is_stale] = priced_positions[slots[~is_stale]]
             errors[~is_stale] = priced_errors[slots[~is_stale]]
             stale_first, stale_second = first[is_stale], second[is_stale]
+            stale_quadrics = quadrics[stale_first] + quadrics[stale_second]
+            if color_quadrics is not None and color_scale > 0.0:
+                stale_quadrics = stale_quadrics + color_scale * color_quadrics.reduced(
+                    stale_first, stale_second
+                )
             positions[is_stale], errors[is_stale] = self.placement.place(
-                quadrics[stale_first] + quadrics[stale_second],
+                stale_quadrics,
                 vertices[stale_first],
                 vertices[stale_second],
             )
@@ -144,22 +167,13 @@ class QuadricDecimator:
             needed = (len(faces) - face_count + 1) // 2
             taken = taken[np.argsort(ranks[taken], kind="stable")][:needed]
             kept, removed = first[taken], second[taken]
-            if colors is not None:
-                along = vertices[removed] - vertices[kept]
-                lengths = np.sum(along**2, axis=1)
-                fractions = np.clip(
-                    np.divide(
-                        np.sum((positions[taken] - vertices[kept]) * along, axis=1),
-                        lengths,
-                        out=np.zeros_like(lengths),
-                        where=lengths > 0.0,
-                    ),
-                    0.0,
-                    1.0,
-                )[:, None]
-                colors[kept] = (1.0 - fractions) * colors[kept] + fractions * colors[
-                    removed
-                ]
+            if colors is not None and color_quadrics is not None:
+                fitted, is_covered = color_quadrics.colors(
+                    kept, removed, positions[taken]
+                )
+                averaged = 0.5 * (colors[kept] + colors[removed])
+                colors[kept] = np.where(is_covered[:, None], fitted, averaged)
+                color_quadrics.merge(kept, removed)
             vertices[kept] = positions[taken]
             quadrics[kept] += quadrics[removed]
             is_changed = np.zeros(count, dtype=np.bool_)
@@ -178,7 +192,9 @@ class QuadricDecimator:
         result = TriangleMesh(
             vertices=vertices,
             faces=faces,
-            vertex_colors=None if colors is None else np.rint(colors).astype(np.uint8),
+            vertex_colors=None
+            if colors is None
+            else np.rint(255.0 * np.clip(colors, 0.0, 1.0)).astype(np.uint8),
         )
         return result.submesh(np.ones(result.face_count, dtype=np.bool_))
 
