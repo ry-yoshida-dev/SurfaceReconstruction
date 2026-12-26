@@ -54,7 +54,7 @@ mesh = QuadricDecimator().decimate(mesh, face_count=200_000)
 mesh.write_ply("mesh.ply")
 ```
 
-`IndicatorFunction.evaluate` gives the function at any world points; it is below `iso_value` inside the surface. Points can carry `weights`, such as the number of views that agree on each, which scale the surface area each one stands for.
+`IndicatorFunction.evaluate` gives the function at world points in its cube, and NaN outside; it is below `iso_value` inside the surface. Points can carry `weights`, such as the number of views that agree on each, which scale the surface area each one stands for.
 
 Mesh points that carry the cameras that saw them by graph cut, or pick either method by its default settings:
 
