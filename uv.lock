@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-19T06:55:54.177763Z"
+exclude-newer = "2026-12-19T08:15:36.096198Z"
 exclude-newer-span = "P7D"
 
 [[package]]
@@ -146,7 +146,7 @@ wheels = [
 [[package]]
 name = "graph-analysis"
 version = "0.0.1"
-source = { git = "https://github.com/ry-yoshida-dev/GraphAnalysis.git#c7e2af4069fc66191a50de09aa787cacbb31f820" }
+source = { git = "https://github.com/ry-yoshida-dev/GraphAnalysis.git#6a46c275f0bd02f0d2a67a48a12328f3f781195b" }
 dependencies = [
     { name = "array-type" },
     { name = "numpy" },

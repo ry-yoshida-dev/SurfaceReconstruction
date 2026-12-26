@@ -4,12 +4,13 @@ from dataclasses import dataclass, field
 
 import numpy as np
 import torch
-from array_type import Float64Array
+from array_type import BoolArray, Float64Array, Int64Array
+from graph_analysis import Graph
+from graph_analysis.algorithms import MaximumFlowMethod, TerminalCutSolver
 from scipy.spatial import KDTree
 
 from ..kernel_backend import KernelBackend
 from ..mesh.triangle_mesh import TriangleMesh
-from ..minimum_cut import MinimumCut
 from ..oriented_points import OrientedPoints
 from ..unit_cube import UnitCube
 from .graph_cut_parameters import GraphCutParameters
@@ -128,7 +129,8 @@ class DelaunayGraphCut:
         smoothness = np.full(
             2 * len(adjacent), parameters.hull_smoothness * observation_weight
         )
-        is_outside = MinimumCut(parameters.maximum_flow_method).source_side(
+        is_outside = self._outside_cells(
+            parameters.maximum_flow_method,
             count + len(infinite),
             np.concatenate(
                 [
@@ -166,6 +168,23 @@ class DelaunayGraphCut:
         return self._surface(
             samples, tetrahedralization, is_outside[:count], across_outside
         )
+
+    @staticmethod
+    def _outside_cells(
+        method: MaximumFlowMethod,
+        cell_count: int,
+        sources: Int64Array,
+        targets: Int64Array,
+        capacities: Float64Array,
+        outside_capacities: Float64Array,
+        inside_capacities: Float64Array,
+    ) -> BoolArray:
+        """Return which cells a minimum cut leaves outside, with the source."""
+        graph = Graph.from_edges(cell_count, sources, targets, capacities)
+        cut = TerminalCutSolver(method).solve(
+            graph, outside_capacities, inside_capacities
+        )
+        return cut.is_source_side
 
     def _spacings(self, points: Float64Array) -> Float64Array:
         """Return the distance of every point to its k-th nearest other point."""

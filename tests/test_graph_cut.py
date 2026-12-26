@@ -25,7 +25,6 @@ from surface_reconstruction.delaunay.ray_walkers import (
 from surface_reconstruction.delaunay.tetrahedralization import OUTWARD_FACETS
 from surface_reconstruction.delaunay.vertex_cones import VertexCones
 from surface_reconstruction.delaunay.walk_geometry import WalkGeometry
-from surface_reconstruction.minimum_cut import MinimumCut
 
 from .surfaces import (
     average,
@@ -111,31 +110,6 @@ def test_tetrahedralization_is_oriented_and_adjacent() -> None:
     first, second = hull_corners[pairs[:, 0]], hull_corners[pairs[:, 1]]
     shared = np.sum(np.equal(first[:, :, None], second[:, None, :]), axis=(1, 2))
     np.testing.assert_array_equal(shared, 2)
-
-
-def test_minimum_cut_on_a_chain() -> None:
-    # source -> 0 -> 1 -> 2 -> sink: the weakest link, 1 -> 2, is cut.
-    is_source_side = MinimumCut().source_side(
-        3,
-        np.array([0, 1]),
-        np.array([1, 2]),
-        np.array([5.0, 2.0]),
-        np.array([10.0, 0.0, 0.0]),
-        np.array([0.0, 0.0, 10.0]),
-    )
-    np.testing.assert_array_equal(is_source_side, [True, True, False])
-
-
-def test_minimum_cut_needs_terminal_capacity() -> None:
-    with pytest.raises(ValueError, match="terminals"):
-        _ = MinimumCut().source_side(
-            2,
-            np.array([0]),
-            np.array([1]),
-            np.array([1.0]),
-            np.zeros(2),
-            np.zeros(2),
-        )
 
 
 def test_sphere_seen_from_outside_is_closed() -> None:
