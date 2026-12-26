@@ -12,4 +12,4 @@ Pytest suite for the `surface_reconstruction` package, on sampled spheres, tori,
 | [test_mesh.py](test_mesh.py) | Meshes, their areas, normals, submeshes, PLY output, and components; oriented points; the unit cube |
 | [test_poisson.py](test_poisson.py) | B-spline integrals at the boundary, nested octrees, exact prolongation and its transpose, both kernels against a direct sum, the marching cubes table, a watertight sphere and torus, precisions, and plain Poisson |
 | [test_cleaning.py](test_cleaning.py) | Trimming by sample distance, an open square, component filtering, and color transfer |
-| [test_graph_cut.py](test_graph_cut.py) | Point visibility, oriented tetrahedra and hull adjacency, the minimum cut, a closed sphere seen from outside and a room seen from inside, and both ray walkers alike |
+| [test_graph_cut.py](test_graph_cut.py) | Point visibility, oriented tetrahedra and hull adjacency, the minimum cut, a closed sphere seen from outside and a room seen from inside, both ray walkers alike, and both meshing methods |

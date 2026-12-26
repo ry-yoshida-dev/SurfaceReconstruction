@@ -14,6 +14,7 @@ Unsupported surface, where the reconstruction closes open borders, is trimmed by
 
 | Choice | Options (default first) |
 |---|---|
+| `MeshingMethod` | `SCREENED_POISSON`, `DELAUNAY_GRAPH_CUT` |
 | `Device` | `AUTO`, `CPU`, `CUDA`, `MPS` |
 | `Precision` | `SINGLE`, `DOUBLE` |
 | `KernelBackend` | `AUTO`, `TENSOR`, `METAL` |
@@ -53,12 +54,13 @@ mesh.write_ply("mesh.ply")
 
 `IndicatorFunction.evaluate` gives the function at any world points; it is below `iso_value` inside the surface. Points can carry `weights`, such as the number of views that agree on each, which scale the surface area each one stands for.
 
-Mesh points that carry the cameras that saw them by graph cut:
+Mesh points that carry the cameras that saw them by graph cut, or pick either method by its default settings:
 
 ```python
 from surface_reconstruction import (
     DelaunayGraphCut,
     GraphCutParameters,
+    MeshingMethod,
     OrientedPoints,
     PointVisibility,
 )
@@ -68,4 +70,5 @@ visibility = PointVisibility.from_pairs(
 )
 samples = OrientedPoints(points, normals, colors, visibility=visibility)
 mesh = DelaunayGraphCut(GraphCutParameters(sigma_factor=0.5)).reconstruct(samples)
+mesh = MeshingMethod.DELAUNAY_GRAPH_CUT.build().mesh(samples)
 ```

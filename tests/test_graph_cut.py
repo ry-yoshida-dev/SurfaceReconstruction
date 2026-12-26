@@ -7,9 +7,13 @@ import torch
 from surface_reconstruction import (
     DelaunayGraphCut,
     Device,
+    GraphCutMesher,
     GraphCutParameters,
+    MeshingMethod,
     OrientedPoints,
     PointVisibility,
+    PoissonMesher,
+    SampleDistanceTrimmer,
     Tetrahedralization,
 )
 from surface_reconstruction.delaunay.minimum_cut import MinimumCut
@@ -189,3 +193,23 @@ def test_metal_walker_matches_the_tensor_walker() -> None:
         strict=True,
     ):
         torch.testing.assert_close(a, b)
+
+
+def test_meshing_methods() -> None:
+    assert isinstance(MeshingMethod.SCREENED_POISSON.build(), PoissonMesher)
+    assert isinstance(MeshingMethod.DELAUNAY_GRAPH_CUT.build(), GraphCutMesher)
+    samples = seen_sphere(2000, 0.0, seed=2)
+    colored = OrientedPoints(
+        samples.points,
+        samples.normals,
+        colors=np.full((len(samples), 3), 200, dtype=np.uint8),
+        visibility=samples.visibility,
+    )
+    for mesher in (
+        GraphCutMesher(DelaunayGraphCut(GraphCutParameters(device=Device.CPU))),
+        PoissonMesher(trimmer=SampleDistanceTrimmer()),
+    ):
+        mesh = mesher.mesh(colored)
+        assert mesh.vertex_colors is not None
+        np.testing.assert_array_equal(mesh.vertex_colors, 200)
+        assert mesh.surface_area == pytest.approx(4.0 * np.pi, rel=0.05)

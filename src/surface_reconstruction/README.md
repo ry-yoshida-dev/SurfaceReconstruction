@@ -10,8 +10,11 @@ Surface reconstruction from points: screened Poisson and Delaunay graph-cut mesh
 |---|---|
 | [poisson/](poisson/README.md) | Screened Poisson reconstruction and iso-surface extraction |
 | [delaunay/](delaunay/README.md) | Delaunay graph-cut reconstruction from visibility |
+| [surface_meshers/](surface_meshers/README.md) | Implementations of `SurfaceMesher` |
 | [cleaning/](cleaning/README.md) | Trimming of unsupported faces and removal of small components |
 | [mesh/](mesh/README.md) | Triangle meshes and their connected components |
+| [meshing_method.py](meshing_method.py) | `MeshingMethod`: the meshing method, which builds its default mesher |
+| [surface_mesher.py](surface_mesher.py) | `SurfaceMesher`: abstract meshing of the surface of samples |
 | [oriented_points.py](oriented_points.py) | `OrientedPoints`: samples with outward normals, colors, weights, and visibility |
 | [point_visibility.py](point_visibility.py) | `PointVisibility`: the cameras that observed each point |
 | [color_transfer.py](color_transfer.py) | `ColorTransfer`: vertex colors from the nearest samples |
