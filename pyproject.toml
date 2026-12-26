@@ -1,0 +1,85 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "surface-reconstruction"
+version = "0.1.0"
+authors = [
+  { name = "Ryuto Yoshida" },
+]
+description = "Surface reconstruction from point clouds: screened Poisson on an adaptive B-spline octree solved on PyTorch, Delaunay graph-cut visibility meshing, mesh cleaning and decimation, and texture mapping."
+readme = "README.md"
+requires-python = ">=3.12"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=2.2",
+    "scipy>=1.15",
+    "torch>=2.9",
+    "array-type @ git+https://github.com/ry-yoshida-dev/ArrayType.git",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/ry-yoshida-dev/SurfaceReconstruction"
+"Bug Tracker" = "https://github.com/ry-yoshida-dev/SurfaceReconstruction/issues"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+surface_reconstruction = ["py.typed", "poisson/laplacian_kernels/*.metal"]
+
+[tool.uv]
+exclude-newer = "7 days"
+
+# Linux runners take the CPU wheels, a tenth of the size of the CUDA ones.
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "mypy>=2.4.1",
+    "scipy-stubs>=1.17.1.5",
+    "pytest>=8.0",
+    "ruff>=0.17.3",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.mypy]
+files = ["src", "tests"]
+strict = true
+
+[tool.basedpyright]
+include = ["src", "tests"]
+
+[tool.ruff]
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "D", "ANN", "ISC001", "ISC002", "PGH003"]
+# Multi-line docstrings are the local style, and module and package docstrings are not used.
+ignore = ["E501", "D100", "D104", "D105", "D200"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "numpy"
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["D100", "D101", "D102", "D103", "D104"]
