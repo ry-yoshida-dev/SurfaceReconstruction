@@ -97,3 +97,14 @@ def test_color_transfer() -> None:
     np.testing.assert_array_equal(colored.faces, mesh.faces)
     with pytest.raises(ValueError, match="RGB"):
         _ = ColorTransfer().transfer(mesh, points, colors[:1])
+
+
+def test_trimmer_spaces_duplicated_samples() -> None:
+    mesh = grid(10, 0.01)
+    axis = np.linspace(0.0, 1.0, 21)
+    x, y = np.meshgrid(axis, axis, indexing="ij")
+    points = np.stack([x.ravel(), y.ravel(), np.zeros(x.size)], axis=1)
+    stacked = np.concatenate([points, np.repeat(points[:1], 12, axis=0)])
+    ratios = SampleDistanceTrimmer(neighbor_count=8).distance_ratios(mesh, stacked)
+    assert np.all(np.isfinite(ratios))
+    assert largest(ratios) < 1.0

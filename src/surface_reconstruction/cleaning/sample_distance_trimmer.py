@@ -17,8 +17,9 @@ class SampleDistanceTrimmer:
     A reconstruction closes holes and open borders with surface that no sample
     supports. A vertex is unsupported when its distance to the nearest sample exceeds
     a ratio of that sample's spacing, the distance to its k-th nearest sample, so the
-    rule adapts to the local sampling density. Faces with an unsupported vertex are
-    removed.
+    rule adapts to the local sampling density. A sample with more than k exact
+    duplicates has no spacing of its own and takes the median positive spacing.
+    Faces with an unsupported vertex are removed.
 
     Parameters
     ----------
@@ -71,6 +72,9 @@ class SampleDistanceTrimmer:
             points, k=[self.neighbor_count + 1], workers=-1
         )
         spacings = np.asarray(neighbor_distances, dtype=np.float64).reshape(-1)
+        is_spaced = spacings > 0.0
+        if np.any(is_spaced) and not np.all(is_spaced):
+            spacings = np.where(is_spaced, spacings, np.median(spacings[is_spaced]))
         vertex_distances, nearest = tree.query(mesh.vertices, workers=-1)
         distances = np.asarray(vertex_distances, dtype=np.float64)
         nearest_spacings = spacings[np.asarray(nearest, dtype=np.int64)]

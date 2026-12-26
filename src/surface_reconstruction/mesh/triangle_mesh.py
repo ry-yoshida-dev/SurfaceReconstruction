@@ -127,9 +127,15 @@ class TriangleMesh:
         Float64Array
             Read-only normals.
         """
-        sums = np.zeros((self.vertex_count, 3), dtype=np.float64)
-        for corner in range(3):
-            np.add.at(sums, self.faces[:, corner], self.face_cross_products)
+        corners = self.faces.reshape(-1)
+        crosses = np.repeat(self.face_cross_products, 3, axis=0)
+        sums = np.stack(
+            [
+                np.bincount(corners, crosses[:, axis], minlength=self.vertex_count)
+                for axis in range(3)
+            ],
+            axis=1,
+        )
         lengths = np.sqrt(np.sum(sums**2, axis=1, keepdims=True))
         normals = np.divide(sums, lengths, out=np.zeros_like(sums), where=lengths > 0.0)
         normals.setflags(write=False)
@@ -163,11 +169,14 @@ class TriangleMesh:
         if mask.shape != (self.face_count,):
             raise ValueError("Invalid face mask: one entry per face.")
         faces = self.faces[mask]
-        used, inverse = np.unique(faces, return_inverse=True)
+        is_used = np.zeros(self.vertex_count, dtype=np.bool_)
+        is_used[faces.reshape(-1)] = True
+        used = np.flatnonzero(is_used)
+        renumbering = np.cumsum(is_used, dtype=np.int64) - 1
         colors = None if self.vertex_colors is None else self.vertex_colors[used]
         return TriangleMesh(
             vertices=self.vertices[used],
-            faces=inverse.reshape(-1, 3),
+            faces=renumbering[faces],
             vertex_colors=colors,
         )
 

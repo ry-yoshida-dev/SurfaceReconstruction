@@ -15,26 +15,32 @@ class ColorTransfer:
     Vertex colors interpolated from the colors of the nearest samples.
 
     Each vertex takes the Gaussian-weighted mean color of its k nearest samples, with
-    the distance to the nearest of them as the width; a vertex on a sample takes its
-    color.
+    a multiple of the distance to the nearest of them as the width; a vertex on a
+    sample takes its color.
 
     Parameters
     ----------
     neighbor_count : int, default 8
         Samples that color each vertex.
+    width_ratio : float, default 1.0
+        Width of the Gaussian over the distance to the nearest sample: larger values
+        blend the neighbors more evenly, smaller ones approach the nearest color.
 
     Raises
     ------
     ValueError
-        If the neighbor count is below one.
+        If the neighbor count is below one or the width ratio is not positive.
     """
 
     neighbor_count: int = 8
+    width_ratio: float = 1.0
 
     def __post_init__(self) -> None:
-        """Validate the neighbor count."""
+        """Validate the settings."""
         if self.neighbor_count < 1:
             raise ValueError("Invalid neighbor count: at least one.")
+        if not self.width_ratio > 0.0:
+            raise ValueError("Invalid width ratio: it must be positive.")
 
     def transfer(
         self, mesh: TriangleMesh, points: Float64Array, colors: UInt8Array
@@ -69,7 +75,7 @@ class ColorTransfer:
         )
         distances = np.asarray(distances, dtype=np.float64)
         nearest = np.asarray(nearest, dtype=np.int64)
-        width = distances[:, :1]
+        width = self.width_ratio * distances[:, :1]
         # A vertex on a sample takes that sample's color.
         scaled = np.divide(
             distances,
