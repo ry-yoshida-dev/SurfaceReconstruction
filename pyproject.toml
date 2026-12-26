@@ -28,7 +28,7 @@ dependencies = [
     "array-type>=0.1.0",
     "camera-parameter>=0.3.2",
     "rotation>=0.1.0",
-    "graph-analysis>=0.0.1",
+    "graph-analysis>=0.1.0",
 ]
 
 [project.urls]
@@ -49,7 +49,7 @@ surface_reconstruction = [
 exclude-newer = "7 days"
 
 # Linux runners take the CPU wheels, a tenth of the size of the CUDA ones.
-exclude-newer-package = {array-type = false, camera-parameter = false, cartesian-axis-3d = false, graph-analysis = false, handedness-rotation = false, rotation = false, units = false}
+exclude-newer-package = {array-type = false, camera-parameter = false, cartesian-axis-3d = false, graph-analysis = false, handedness-rotation = false, rotation = false, units = false, dataclass-initializer = false, parameter-validator = false}
 
 [tool.uv.sources]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
