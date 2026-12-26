@@ -18,7 +18,6 @@ from surface_reconstruction import (
     Tetrahedralization,
     TriangleMesh,
 )
-from surface_reconstruction.delaunay.minimum_cut import MinimumCut
 from surface_reconstruction.delaunay.ray_walkers import (
     MetalRayWalker,
     TensorRayWalker,
@@ -26,6 +25,7 @@ from surface_reconstruction.delaunay.ray_walkers import (
 from surface_reconstruction.delaunay.tetrahedralization import OUTWARD_FACETS
 from surface_reconstruction.delaunay.vertex_cones import VertexCones
 from surface_reconstruction.delaunay.walk_geometry import WalkGeometry
+from surface_reconstruction.minimum_cut import MinimumCut
 
 from .surfaces import (
     average,

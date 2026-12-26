@@ -9,11 +9,11 @@ from scipy.spatial import KDTree
 
 from ..kernel_backend import KernelBackend
 from ..mesh.triangle_mesh import TriangleMesh
+from ..minimum_cut import MinimumCut
 from ..oriented_points import OrientedPoints
 from ..unit_cube import UnitCube
 from .graph_cut_parameters import GraphCutParameters
 from .lines_of_sight import LinesOfSight
-from .minimum_cut import MinimumCut
 from .ray_walker import RayWalker
 from .ray_walkers import MetalRayWalker, TensorRayWalker
 from .tetrahedralization import OUTWARD_FACETS, Tetrahedralization

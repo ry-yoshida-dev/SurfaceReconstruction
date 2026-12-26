@@ -19,6 +19,7 @@ Surface reconstruction from points: screened Poisson and Delaunay graph-cut mesh
 | [oriented_points.py](oriented_points.py) | `OrientedPoints`: samples with outward normals, colors, weights, and visibility |
 | [point_visibility.py](point_visibility.py) | `PointVisibility`: the cameras that observed each point |
 | [color_transfer.py](color_transfer.py) | `ColorTransfer`: vertex colors from the nearest samples |
+| [minimum_cut.py](minimum_cut.py) | `MinimumCut`: the minimum cut of real capacities, by the exact integer maximum flow of GraphAnalysis |
 | [unit_cube.py](unit_cube.py) | `UnitCube`: the similarity between the world and the unit cube |
 | [kernel_backend.py](kernel_backend.py) | `KernelBackend`: tensor operations or Metal kernels for the heavy kernels |
 | [device.py](device.py) | `Device`: the PyTorch device to compute on |

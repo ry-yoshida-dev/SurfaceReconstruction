@@ -5,6 +5,7 @@ from .device import Device
 from .kernel_backend import KernelBackend
 from .mesh import MeshComponents, MeshEdges, TriangleMesh, VertexFaces
 from .meshing_method import MeshingMethod
+from .minimum_cut import MinimumCut
 from .oriented_points import OrientedPoints
 from .point_visibility import PointVisibility
 from .poisson import (
@@ -33,6 +34,7 @@ __all__ = [
     "MeshComponents",
     "MeshEdges",
     "MeshingMethod",
+    "MinimumCut",
     "OrientedPoints",
     "PointVisibility",
     "PoissonMesher",

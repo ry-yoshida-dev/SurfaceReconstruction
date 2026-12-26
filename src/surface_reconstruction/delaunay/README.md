@@ -17,4 +17,3 @@ Delaunay graph-cut meshing: the tetrahedra of the samples are labeled inside or 
 | [lines_of_sight.py](lines_of_sight.py) | `LinesOfSight`: the lines of sight from the vertices to their cameras, with merged points given to their vertices |
 | [ray_walker.py](ray_walker.py) | `RayWalker`: abstract walks of segments from vertices, facet by facet |
 | [visibility_capacities.py](visibility_capacities.py) | `VisibilityCapacities`: the free-space capacities that the walks accumulate |
-| [minimum_cut.py](minimum_cut.py) | `MinimumCut`: the minimum cut of real capacities, by the exact integer maximum flow of GraphAnalysis |
