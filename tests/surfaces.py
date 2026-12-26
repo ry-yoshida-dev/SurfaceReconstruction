@@ -115,6 +115,11 @@ def largest(values: Float64Array) -> float:
     return np.max(np.asarray(values, dtype=np.float64), keepdims=True).item()
 
 
+def middle(values: Float64Array) -> float:
+    """Return the median of the values."""
+    return np.median(np.asarray(values, dtype=np.float64), keepdims=True).item()
+
+
 def average(values: Float64Array) -> float:
     """Return the mean of the values."""
     return np.mean(np.asarray(values, dtype=np.float64), keepdims=True).item()

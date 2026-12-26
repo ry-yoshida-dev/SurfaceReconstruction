@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 from array_type import BoolArray, Float64Array, Int64Array, UInt8Array
 
+from .face_adjacency import FaceAdjacency
+
 
 @dataclass(frozen=True, eq=False)
 class TriangleMesh:
@@ -84,6 +86,20 @@ class TriangleMesh:
         return cross
 
     @cached_property
+    def face_centroids(self) -> Float64Array:
+        """
+        Centroid of every face, (F, 3).
+
+        Returns
+        -------
+        Float64Array
+            Read-only centroids.
+        """
+        centroids = np.mean(self.vertices[self.faces], axis=1)
+        centroids.setflags(write=False)
+        return centroids
+
+    @cached_property
     def face_areas(self) -> Float64Array:
         """
         Area of every face, (F,).
@@ -116,6 +132,18 @@ class TriangleMesh:
         )
         normals.setflags(write=False)
         return normals
+
+    @cached_property
+    def face_adjacency(self) -> FaceAdjacency:
+        """
+        The pairs of faces that share an edge.
+
+        Returns
+        -------
+        FaceAdjacency
+            Adjacency of the faces.
+        """
+        return FaceAdjacency.of(self.faces, self.vertex_count)
 
     @cached_property
     def vertex_normals(self) -> Float64Array:

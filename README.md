@@ -10,6 +10,8 @@ Delaunay graph cut (Labatut et al., 2009, as COLMAP implements it) labels every 
 
 It runs on PyTorch, on CUDA, Apple GPUs, or the CPU. On Apple GPUs the stiffness matrix runs in one Metal kernel, which sums the 125 neighbors of a node in registers, tens of times faster than tensor operations, and each line of sight walks the tetrahedralization in its own Metal thread.
 
+Meshes are textured from calibrated photographs (Waechter et al., 2014). Each view renders the mesh into a z-buffer whose depths are exact ray-plane distances through any camera model; a view is a candidate for a face only if no pixel of the face is hidden, so occluders are never copied into its texture, and it scores by the gradient magnitude integrated over the projected face. Views are chosen by alpha-expansion on a Potts energy, few seams against the best views; global seam leveling solves smooth per-vertex color offsets that make the views agree along the seams, with Huber weights against texture edges blurred differently; the patches are cut out of the images at full resolution, packed by maximal rectangles, baked, and written as OBJ with PNG pages.
+
 Meshes are simplified by quadric error edge collapses (Garland and Heckbert, 1997): each round collapses together many of the cheapest edges whose neighborhoods do not overlap, keeping the order of the sequential algorithm, the topology, and the boundary; vertex colors add quadrics of their own (Hoppe, 1999), which keep color boundaries and give each new vertex the colors of the old faces at its position. Unsupported surface, where the reconstruction closes open borders, is trimmed by its distance to the samples relative to their local spacing; small components are dropped; vertices take the colors of the nearest samples.
 
 | Choice | Options (default first) |
@@ -19,6 +21,11 @@ Meshes are simplified by quadric error edge collapses (Garland and Heckbert, 199
 | `Precision` | `SINGLE`, `DOUBLE` |
 | `KernelBackend` | `AUTO`, `TENSOR`, `METAL` |
 | `MaximumFlowMethod` (GraphAnalysis) | `DINIC`, `EDMONDS_KARP` |
+| `ViewSelection` | `ALPHA_EXPANSION`, `BEST_VIEW` |
+| `DataTerm` | `GRADIENT_MAGNITUDE`, `PROJECTED_AREA` |
+| `GradientOperator` | `SOBEL`, `SCHARR` |
+| `ColorAdjustment` | `GLOBAL_LEVELING`, `NONE` |
+| `RectanglePacking` | `MAX_RECTS`, `SHELF` |
 
 ## Installation
 
@@ -73,4 +80,23 @@ visibility = PointVisibility.from_pairs(
 samples = OrientedPoints(points, normals, colors, visibility=visibility)
 mesh = DelaunayGraphCut(GraphCutParameters(sigma_factor=0.5)).reconstruct(samples)
 mesh = MeshingMethod.DELAUNAY_GRAPH_CUT.build().mesh(samples)
+```
+
+Texture a mesh from photographs and their cameras, each a `SingleCameraParameter` of [CameraParameter](https://github.com/ry-yoshida-dev/CameraParameter) whose image size matches its image:
+
+```python
+from surface_reconstruction import (
+    ColorAdjustment,
+    MeshTexturer,
+    TextureView,
+    ViewSelection,
+)
+
+views = [TextureView(image=image, camera=camera) for image, camera in pairs]
+texturer = MeshTexturer(
+    labeler=ViewSelection.ALPHA_EXPANSION.build(),
+    color_adjuster=ColorAdjustment.GLOBAL_LEVELING.build(),
+)
+textured = texturer.texture(mesh, views)
+textured.write_obj("textured.obj")  # with textured.mtl and textured_0.png beside it
 ```

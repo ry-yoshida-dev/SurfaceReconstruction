@@ -2,7 +2,7 @@
 
 ## Overview
 
-Surface reconstruction from points: screened Poisson and Delaunay graph-cut meshing, simplification, cleaning, and vertex colors.
+Surface reconstruction from points: screened Poisson and Delaunay graph-cut meshing, simplification, cleaning, vertex colors, and texture mapping.
 
 ## Components
 
@@ -13,7 +13,8 @@ Surface reconstruction from points: screened Poisson and Delaunay graph-cut mesh
 | [surface_meshers/](surface_meshers/README.md) | Implementations of `SurfaceMesher` |
 | [simplification/](simplification/README.md) | Quadric error decimation |
 | [cleaning/](cleaning/README.md) | Trimming of unsupported faces and removal of small components |
-| [mesh/](mesh/README.md) | Triangle meshes and their connected components |
+| [texturing/](texturing/README.md) | Texture mapping from calibrated photographs |
+| [mesh/](mesh/README.md) | Triangle meshes, their edges, adjacency, and connected components |
 | [meshing_method.py](meshing_method.py) | `MeshingMethod`: the meshing method, which builds its default mesher |
 | [surface_mesher.py](surface_mesher.py) | `SurfaceMesher`: abstract meshing of the surface of samples |
 | [oriented_points.py](oriented_points.py) | `OrientedPoints`: samples with outward normals, colors, weights, and visibility |
