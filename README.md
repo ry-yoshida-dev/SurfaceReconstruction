@@ -10,7 +10,7 @@ Delaunay graph cut (Labatut et al., 2009, as COLMAP implements it) labels every 
 
 It runs on PyTorch, on CUDA, Apple GPUs, or the CPU. On Apple GPUs the stiffness matrix runs in one Metal kernel, which sums the 125 neighbors of a node in registers, tens of times faster than tensor operations, and each line of sight walks the tetrahedralization in its own Metal thread.
 
-Unsupported surface, where the reconstruction closes open borders, is trimmed by its distance to the samples relative to their local spacing; small components are dropped; vertices take the colors of the nearest samples.
+Meshes are simplified by quadric error edge collapses (Garland and Heckbert, 1997): each round collapses together many of the cheapest edges whose neighborhoods do not overlap, keeping the order of the sequential algorithm, the topology, and the boundary. Unsupported surface, where the reconstruction closes open borders, is trimmed by its distance to the samples relative to their local spacing; small components are dropped; vertices take the colors of the nearest samples.
 
 | Choice | Options (default first) |
 |---|---|
@@ -38,6 +38,7 @@ from surface_reconstruction import (
     ComponentFilter,
     OrientedPoints,
     PoissonParameters,
+    QuadricDecimator,
     SampleDistanceTrimmer,
     ScreenedPoisson,
     SurfaceExtractor,
@@ -49,6 +50,7 @@ mesh = SurfaceExtractor().extract(function)
 mesh = SampleDistanceTrimmer(max_ratio=2.0).trim(mesh, samples.points)
 mesh = ComponentFilter(min_area_ratio=0.01).filter(mesh)
 mesh = ColorTransfer().transfer(mesh, samples.points, colors)
+mesh = QuadricDecimator().decimate(mesh, face_count=200_000)
 mesh.write_ply("mesh.ply")
 ```
 
