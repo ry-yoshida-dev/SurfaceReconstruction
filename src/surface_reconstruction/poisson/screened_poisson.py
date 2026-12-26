@@ -65,7 +65,7 @@ class ScreenedPoisson:
         """
         parameters = self.parameters
         device = parameters.device.resolve()
-        dtype = parameters.precision.dtype
+        dtype = parameters.precision.on(device)
         cube = UnitCube.enclosing(points.points, parameters.scale)
         unit = cube.to_unit(points.points)
         weights = points.point_weights

@@ -20,6 +20,29 @@ class Precision(StrEnum):
     SINGLE = "single"
     DOUBLE = "double"
 
+    def on(self, device: torch.device) -> torch.dtype:
+        """
+        Return the PyTorch floating type, checked against a device.
+
+        Parameters
+        ----------
+        device : torch.device
+            Device of the tensors.
+
+        Returns
+        -------
+        torch.dtype
+            The floating type.
+
+        Raises
+        ------
+        ValueError
+            If double precision is asked for on an MPS device, which lacks it.
+        """
+        if self is Precision.DOUBLE and device.type == "mps":
+            raise ValueError("Invalid precision: MPS devices have no 64-bit floats.")
+        return self.dtype
+
     @property
     def dtype(self) -> torch.dtype:
         """Return the PyTorch floating type."""

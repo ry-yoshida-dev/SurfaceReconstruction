@@ -13,13 +13,15 @@ class RayWalker(ABC):
     Walks of segments from vertices through a tetrahedralization, facet by facet.
 
     A segment starts at a vertex v, in a start tetrahedron around it, and runs to
-    v + d. It leaves each tetrahedron through the facet that it crosses first and
-    enters the neighbor across it, until it ends inside a tetrahedron or leaves the
-    convex hull into an infinite cell. A facet through v is crossed at v itself,
-    exactly; of facets crossed at the same point, the segment leaves through the
-    one it heads out of most steeply. So a segment that leaves its start
-    tetrahedron at v turns around v into the tetrahedron that it enters, and the
-    walk depends on rounding only where the geometry is nearly degenerate.
+    v + s d for s from 0 to 1. It leaves each tetrahedron through the facet that it
+    crosses first, never back through the facet it entered by and never at an s
+    before the one it entered at, and enters the neighbor across it, until it ends
+    inside a tetrahedron or leaves the convex hull into an infinite cell. A facet
+    through v is crossed where the segment is, exactly; of facets crossed at the
+    same s, the segment leaves through the one it heads out of most steeply. So a
+    segment that leaves its start tetrahedron at v turns around v into the
+    tetrahedron that it enters. Implementations may differ by rounding where the
+    geometry is nearly degenerate.
     """
 
     @abstractmethod
@@ -41,7 +43,8 @@ class RayWalker(ABC):
         the tetrahedron on the point side, where s is the distance from the point to
         the crossing; so facets close to the point, where the surface may pass, cost
         less. The cell where the segment ends, the camera's tetrahedron or the
-        infinite cell it leaves the hull into, gets the whole weight from the outside.
+        infinite cell it leaves the hull into, gets the whole weight from the outside;
+        a segment that does not end within the step limit gives none.
 
         Parameters
         ----------
@@ -91,5 +94,6 @@ class RayWalker(ABC):
         tuple[torch.Tensor, torch.Tensor]
             Last tetrahedron of each segment, int64 (R,), and the hull facet of it
             through which the segment left into an infinite cell, int64 (R,), or -1
-            if it ends inside the tetrahedron.
+            if it ends inside the tetrahedron, or -2 if it did not end within the
+            walker's step limit.
         """

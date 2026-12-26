@@ -13,8 +13,10 @@ from surface_reconstruction import (
     OrientedPoints,
     PointVisibility,
     PoissonMesher,
+    Precision,
     SampleDistanceTrimmer,
     Tetrahedralization,
+    TriangleMesh,
 )
 from surface_reconstruction.delaunay.minimum_cut import MinimumCut
 from surface_reconstruction.delaunay.ray_walkers import (
@@ -46,8 +48,12 @@ def test_parameters_validation() -> None:
         _ = GraphCutParameters(quality_weight=-1.0)
     with pytest.raises(ValueError, match="hull"):
         _ = GraphCutParameters(hull_smoothness=-1.0)
+    with pytest.raises(ValueError, match="jitter"):
+        _ = GraphCutParameters(jitter=0.1)
     with pytest.raises(ValueError, match="neighbor"):
         _ = GraphCutParameters(neighbor_count=0)
+    with pytest.raises(ValueError, match="MPS"):
+        _ = Precision.DOUBLE.on(torch.device("mps"))
 
 
 def test_point_visibility_groups_pairs_by_point() -> None:
@@ -120,6 +126,18 @@ def test_minimum_cut_on_a_chain() -> None:
     np.testing.assert_array_equal(is_source_side, [True, True, False])
 
 
+def test_minimum_cut_needs_terminal_capacity() -> None:
+    with pytest.raises(ValueError, match="terminals"):
+        _ = MinimumCut().source_side(
+            2,
+            np.array([0]),
+            np.array([1]),
+            np.array([1.0]),
+            np.zeros(2),
+            np.zeros(2),
+        )
+
+
 def test_sphere_seen_from_outside_is_closed() -> None:
     samples = seen_sphere(3000, 1e-3, seed=0)
     mesh = DelaunayGraphCut(GraphCutParameters(device=Device.CPU)).reconstruct(samples)
@@ -145,6 +163,109 @@ def test_room_seen_from_inside_faces_the_cameras() -> None:
         > 0.99
     )
     assert mesh.surface_area == pytest.approx(40.0, rel=0.03)
+
+
+def test_far_scenes_and_precisions_agree() -> None:
+    samples = seen_sphere(2000, 1e-3, seed=3)
+    visibility = samples.visibility
+    assert visibility is not None
+    meshes: list[TriangleMesh] = []
+    for shift, precision in [
+        (0.0, Precision.SINGLE),
+        (1e6, Precision.SINGLE),
+        (1e6, Precision.DOUBLE),
+    ]:
+        moved = OrientedPoints(
+            samples.points + shift,
+            samples.normals,
+            visibility=PointVisibility(
+                visibility.camera_centers + shift,
+                visibility.offsets,
+                visibility.view_indices,
+            ),
+        )
+        parameters = GraphCutParameters(device=Device.CPU, precision=precision)
+        meshes.append(DelaunayGraphCut(parameters).reconstruct(moved))
+    for mesh in meshes:
+        assert is_closed_oriented_manifold(mesh)
+        np.testing.assert_array_equal(mesh.faces, meshes[0].faces)
+
+
+def test_grid_points_do_not_trap_the_walks() -> None:
+    axis = np.arange(12.0)
+    grid = np.stack(np.meshgrid(axis, axis, axis, indexing="ij"), axis=-1).reshape(
+        -1, 3
+    )
+    is_surface = np.any(np.equal(grid, 0.0) | np.equal(grid, 11.0), axis=1)
+    points = grid[is_surface] / 11.0 - 0.5
+    cameras = 3.0 * np.concatenate([np.eye(3), -np.eye(3)]) + 0.1
+    rays = cameras[None, :, :] - points[:, None, :]
+    outward = np.where(np.equal(np.abs(points), 0.5), np.sign(points), 0.0)
+    point_indices, view_indices = np.nonzero(
+        np.sum(outward[:, None, :] * rays, axis=2) > 0.0
+    )
+    samples = OrientedPoints(
+        points,
+        points,
+        visibility=PointVisibility.from_pairs(
+            cameras, point_indices, view_indices, len(points)
+        ),
+    )
+    mesh = DelaunayGraphCut(GraphCutParameters(device=Device.CPU)).reconstruct(samples)
+    assert is_closed_oriented_manifold(mesh)
+    assert mesh.surface_area == pytest.approx(6.0)
+
+
+def test_repeated_points_keep_their_lines_of_sight() -> None:
+    samples = seen_sphere(1000, 1e-3, seed=4)
+    visibility = samples.visibility
+    assert visibility is not None
+    repeated = OrientedPoints(
+        np.concatenate([samples.points, samples.points[:100]]),
+        np.concatenate([samples.normals, samples.normals[:100]]),
+        visibility=PointVisibility.from_pairs(
+            visibility.camera_centers,
+            np.concatenate(
+                [
+                    visibility.point_indices(),
+                    1000 + visibility.point_indices()[visibility.point_indices() < 100],
+                ]
+            ),
+            np.concatenate(
+                [
+                    visibility.view_indices,
+                    visibility.view_indices[visibility.point_indices() < 100],
+                ]
+            ),
+            1100,
+        ),
+    )
+    tetrahedralization = Tetrahedralization.build(repeated.points)
+    # Each point stands for itself or for the copy that the tetrahedralization kept.
+    representatives = tetrahedralization.representatives
+    np.testing.assert_array_equal(repeated.points[representatives], repeated.points)
+    assert np.all(tetrahedralization.is_vertex[representatives])
+    mesh = DelaunayGraphCut(
+        GraphCutParameters(device=Device.CPU, jitter=0.0)
+    ).reconstruct(repeated)
+    assert is_closed_oriented_manifold(mesh)
+    assert mesh.vertex_count >= 990
+
+
+def test_samples_without_lines_of_sight_are_refused() -> None:
+    samples = seen_sphere(100, 0.0, seed=0)
+    visibility = samples.visibility
+    assert visibility is not None
+    empty = np.zeros(0, dtype=np.int64)
+    blind = OrientedPoints(
+        samples.points,
+        samples.normals,
+        visibility=PointVisibility.from_pairs(
+            visibility.camera_centers, empty, empty, 100
+        ),
+    )
+    with pytest.raises(ValueError, match="line of sight"):
+        _ = DelaunayGraphCut().reconstruct(blind)
 
 
 def test_samples_without_visibility_are_refused() -> None:
@@ -185,14 +306,15 @@ def test_metal_walker_matches_the_tensor_walker() -> None:
         (metal.beyond_hull, tensor.beyond_hull),
     ]:
         torch.testing.assert_close(a, b, rtol=1e-4, atol=1e-4)
-    behind = -0.01 * directions
-    behind_starts = cones.locate(vertices, behind)
-    for a, b in zip(
-        MetalRayWalker().end_cells(geometry, vertices, behind_starts, behind),
-        TensorRayWalker().end_cells(geometry, vertices, behind_starts, behind),
-        strict=True,
-    ):
-        torch.testing.assert_close(a, b)
+    # Both walk the very same cells.
+    for segments in (directions, -0.01 * directions):
+        segment_starts = cones.locate(vertices, segments)
+        for a, b in zip(
+            MetalRayWalker().end_cells(geometry, vertices, segment_starts, segments),
+            TensorRayWalker().end_cells(geometry, vertices, segment_starts, segments),
+            strict=True,
+        ):
+            torch.testing.assert_close(a, b)
 
 
 def test_meshing_methods() -> None:

@@ -22,12 +22,15 @@ class WalkGeometry:
         Outward unit normal and offset of every facet, (T, 4, 4).
     neighbors : torch.Tensor
         Tetrahedron across every facet, int64 (T, 4), or -1.
+    mirrors : torch.Tensor
+        Index of every facet in the neighbor across it, int64 (T, 4), or -1.
     """
 
     points: torch.Tensor
     tetrahedra: torch.Tensor
     planes: torch.Tensor
     neighbors: torch.Tensor
+    mirrors: torch.Tensor
 
     @classmethod
     def of(
@@ -60,6 +63,7 @@ class WalkGeometry:
                 tetrahedralization.facet_planes, dtype=dtype, device=device
             ),
             neighbors=torch.tensor(tetrahedralization.neighbors, device=device),
+            mirrors=torch.tensor(tetrahedralization.mirrors, device=device),
         )
 
     @property

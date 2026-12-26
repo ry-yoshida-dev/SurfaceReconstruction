@@ -31,17 +31,19 @@ class MetalRayWalker(RayWalker):
     Ray walks in Metal kernels, on Apple GPUs.
 
     Each GPU thread walks one segment to its end, adding to the capacities with
-    atomic additions; it reproduces :class:`TensorRayWalker` up to floating-point
-    rounding and the order of the additions, many times faster.
+    atomic additions, many times faster than :class:`TensorRayWalker`. Its
+    arithmetic follows the tensor walker's operation by operation, without fast
+    math or fused operations, so the two walk the same cells; capacities agree up
+    to the order of the floating-point additions, which also varies between runs.
 
     Parameters
     ----------
-    max_steps : int, default 1_000_000
-        Most facets that one segment may cross, a guard against cycles that rounding
-        could cause.
+    max_steps : int, default 100_000
+        Most facets that one segment may cross; a segment that has not ended by
+        then leaves no evidence of where it ends.
     """
 
-    max_steps: int = 1_000_000
+    max_steps: int = 100_000
 
     def _check(self, geometry: WalkGeometry, starts: torch.Tensor) -> None:
         """Raise if the tensors are not 32-bit floats on MPS or too many."""
@@ -66,6 +68,7 @@ class MetalRayWalker(RayWalker):
             geometry.tetrahedra.to(torch.int32),
             geometry.planes.contiguous(),
             geometry.neighbors.to(torch.int32),
+            geometry.mirrors.to(torch.int32),
         )
 
     @override

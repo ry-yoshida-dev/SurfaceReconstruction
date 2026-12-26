@@ -10,8 +10,9 @@ from scipy.spatial import KDTree
 from ..kernel_backend import KernelBackend
 from ..mesh.triangle_mesh import TriangleMesh
 from ..oriented_points import OrientedPoints
-from ..point_visibility import PointVisibility
+from ..unit_cube import UnitCube
 from .graph_cut_parameters import GraphCutParameters
+from .lines_of_sight import LinesOfSight
 from .minimum_cut import MinimumCut
 from .ray_walker import RayWalker
 from .ray_walkers import MetalRayWalker, TensorRayWalker
@@ -74,7 +75,10 @@ class DelaunayGraphCut:
         Raises
         ------
         ValueError
-            If the samples have no visibility or too few points.
+            If the samples have no visibility, too few points, or no usable line of
+            sight, or if the precision does not suit the device.
+        scipy.spatial.QhullError
+            If the points are coplanar.
         """
         visibility = samples.visibility
         if visibility is None:
@@ -83,20 +87,31 @@ class DelaunayGraphCut:
             )
         parameters = self.parameters
         if len(samples) <= max(parameters.neighbor_count, 4):
-            raise ValueError("Invalid samples: more points than the neighbor count.")
+            raise ValueError("Invalid samples: fewer points than the neighbor count.")
         device = parameters.device.resolve()
-        walker = self._walker(parameters.kernel_backend.resolve(device, torch.float32))
-        tetrahedralization = Tetrahedralization.build(samples.points)
-        geometry = WalkGeometry.of(tetrahedralization, device, torch.float32)
+        dtype = parameters.precision.on(device)
+        walker = self._walker(parameters.kernel_backend.resolve(device, dtype))
+        # Everything runs in the unit cube, whatever the scene's coordinates.
+        cube = UnitCube.enclosing(samples.points, 1.0)
+        points = cube.to_unit(samples.points)
+        if parameters.jitter > 0.0:
+            points = points + np.random.default_rng(0).uniform(
+                -parameters.jitter, parameters.jitter, size=points.shape
+            )
+        tetrahedralization = Tetrahedralization.build(points)
+        geometry = WalkGeometry.of(tetrahedralization, device, dtype)
         cones = VertexCones.of(tetrahedralization, geometry)
-        spacings = self._spacings(samples.points)
-
-        capacities, inside, inside_beyond_hull = self._visibility(
-            samples, visibility, tetrahedralization, geometry, cones, walker, spacings
+        rays = LinesOfSight.of(
+            tetrahedralization,
+            cube.to_unit(visibility.camera_centers),
+            visibility,
+            samples.point_weights,
+            self._spacings(points),
         )
-        observation_weight = float(
-            np.sum(samples.point_weights[visibility.point_indices()])
-        ) / max(visibility.observation_count, 1)
+        capacities, inside, inside_beyond_hull = self._visibility(
+            rays, geometry, cones, walker
+        )
+        observation_weight = float(np.mean(rays.weights))
         quality = (
             parameters.quality_weight
             * observation_weight
@@ -163,13 +178,10 @@ class DelaunayGraphCut:
 
     def _visibility(
         self,
-        samples: OrientedPoints,
-        visibility: PointVisibility,
-        tetrahedralization: Tetrahedralization,
+        rays: LinesOfSight,
         geometry: WalkGeometry,
         cones: VertexCones,
         walker: RayWalker,
-        spacings: Float64Array,
     ) -> tuple[VisibilityCapacities, Float64Array, Float64Array]:
         """
         Accumulate the capacities of all lines of sight.
@@ -185,54 +197,37 @@ class DelaunayGraphCut:
             tetrahedron, (T,), and of the infinite cell beyond every facet, (T, 4).
         """
         parameters = self.parameters
-        device = geometry.planes.device
-        points = visibility.point_indices()
-        # Repeated points that the tetrahedralization merged have no lines of sight.
-        is_kept = tetrahedralization.is_vertex[points]
-        points = points[is_kept]
-        views = visibility.view_indices[is_kept]
-        directions = visibility.camera_centers[views] - samples.points[points]
-        lengths = np.sqrt(np.sum(directions**2, axis=1))
-        is_kept = lengths > 0.0
-        points, directions, lengths = (
-            points[is_kept],
-            directions[is_kept],
-            lengths[is_kept],
-        )
+        device, dtype = geometry.planes.device, geometry.planes.dtype
 
         def tensor(array: np.ndarray) -> torch.Tensor:
-            return torch.tensor(array, dtype=torch.float32, device=device)
+            return torch.tensor(array, dtype=dtype, device=device)
 
-        vertex = torch.tensor(points, device=device)
-        weights = tensor(samples.point_weights[points])
-        toward_camera = tensor(directions)
+        vertex = torch.tensor(rays.vertices, device=device)
+        weights = tensor(rays.weights)
+        toward_camera = tensor(rays.directions)
+        ahead_starts = cones.locate(vertex, toward_camera)
         capacities = walker.free_space(
             geometry,
             vertex,
-            cones.locate(vertex, toward_camera),
+            ahead_starts,
             toward_camera,
             weights,
-            tensor(parameters.sigma_factor * spacings[points]),
+            tensor(parameters.sigma_factor * rays.spacings),
         )
-        behind = (
-            -directions
-            * (parameters.behind_factor * spacings[points] / lengths)[:, None]
-        )
-        away = tensor(behind)
+        lengths = np.sqrt(np.sum(rays.directions**2, axis=1))
+        reach = parameters.behind_factor * rays.spacings / lengths
+        ahead = tensor(rays.directions * reach[:, None])
         last, exits = walker.end_cells(
-            geometry, vertex, cones.locate(vertex, away), away
+            geometry, vertex, cones.locate(vertex, -ahead), -ahead
         )
         # A line of sight along the hull leaves it on both sides of the point.
-        _, ahead = walker.end_cells(
-            geometry, vertex, cones.locate(vertex, -away), -away
-        )
-        is_grazing = (exits >= 0) & (ahead >= 0)
+        _, ahead_exits = walker.end_cells(geometry, vertex, ahead_starts, ahead)
         count = geometry.tetrahedron_count
-        is_inside = exits < 0
-        is_beyond = ~is_inside & ~is_grazing
-        inside = torch.zeros(count, dtype=torch.float32, device=device)
+        is_inside = exits == -1
+        is_beyond = (exits >= 0) & (ahead_exits < 0)
+        inside = torch.zeros(count, dtype=dtype, device=device)
         _ = inside.index_add_(0, last[is_inside], weights[is_inside])
-        beyond = torch.zeros(count * 4, dtype=torch.float32, device=device)
+        beyond = torch.zeros(count * 4, dtype=dtype, device=device)
         _ = beyond.index_add_(0, (last * 4 + exits)[is_beyond], weights[is_beyond])
         return (
             capacities,
@@ -252,7 +247,10 @@ class DelaunayGraphCut:
         """
         spheres = tetrahedralization.circumspheres
         planes = tetrahedralization.facet_planes
-        centers, radii = spheres[:, None, :3], spheres[:, None, 3]
+        is_round = np.isfinite(spheres[:, 3])
+        # Flat tetrahedra have no circumsphere: their center is taken at the origin.
+        centers = np.where(is_round[:, None], spheres[:, :3], 0.0)[:, None, :]
+        radii = spheres[:, None, 3]
         # The outward normals point away from the tetrahedron's own side.
         heights = planes[:, :, 3] - np.sum(planes[:, :, :3] * centers, axis=2)
         cosines = np.clip(

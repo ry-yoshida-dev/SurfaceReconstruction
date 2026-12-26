@@ -20,12 +20,12 @@ class TensorRayWalker(RayWalker):
 
     Parameters
     ----------
-    max_steps : int, default 1_000_000
-        Most facets that one segment may cross, a guard against cycles that rounding
-        could cause.
+    max_steps : int, default 100_000
+        Most facets that one segment may cross; a segment that has not ended by
+        then leaves no evidence of where it ends.
     """
 
-    max_steps: int = 1_000_000
+    max_steps: int = 100_000
 
     def _walk(
         self,
@@ -50,9 +50,12 @@ class TensorRayWalker(RayWalker):
         incoming = torch.zeros(count * 4, dtype=dtype, device=device)
         cameras = torch.zeros(count, dtype=dtype, device=device)
         beyond_hull = torch.zeros(count * 4, dtype=dtype, device=device)
-        exits = torch.full_like(starts, -1)
+        # Unfinished until the segment ends.
+        exits = torch.full_like(starts, -2)
         active = torch.arange(len(starts), device=device)
         current = starts.clone()
+        entries = torch.full_like(starts, -1)
+        reached = torch.zeros(len(starts), dtype=dtype, device=device)
         lengths = torch.sqrt(torch.sum(directions**2, dim=1))
         for _ in range(self.max_steps):
             if len(active) == 0:
@@ -67,11 +70,16 @@ class TensorRayWalker(RayWalker):
             # Facet k passes through the vertex when it is a corner other than k.
             is_corner = torch.eq(geometry.tetrahedra[tetrahedra], vertex[:, None])
             is_through = torch.any(is_corner, dim=1, keepdim=True) & ~is_corner
-            # Facets the segment heads out of, and when it crosses their planes; of
-            # those crossed first, the steepest.
+            # Facets other than the entry that the segment heads out of, and when,
+            # no sooner than now, it crosses their planes; of those crossed first,
+            # the steepest.
+            now = reached[active][:, None]
+            is_entry = torch.eq(
+                torch.arange(4, device=device)[None, :], entries[active][:, None]
+            )
             crossings = torch.where(
-                speeds > 0.0,
-                torch.where(is_through, 0.0, torch.clamp(distances / speeds, min=0.0)),
+                (speeds > 0.0) & ~is_entry,
+                torch.where(is_through, now, torch.maximum(distances / speeds, now)),
                 torch.inf,
             )
             leaving = torch.amin(crossings, dim=1)
@@ -94,10 +102,14 @@ class TensorRayWalker(RayWalker):
                 )
                 _ = cameras.index_add_(0, tetrahedra[is_inside], weight[is_inside])
                 _ = beyond_hull.index_add_(0, slots[is_left], weight[is_left])
+            exits[active[is_inside]] = -1
             exits[active[is_left]] = facets[is_left]
             is_moving = ~is_inside & ~is_left
-            current[active[is_moving]] = neighbors[is_moving]
-            active = active[is_moving]
+            moving = active[is_moving]
+            current[moving] = neighbors[is_moving]
+            entries[moving] = geometry.mirrors[tetrahedra[is_moving], facets[is_moving]]
+            reached[moving] = leaving[is_moving]
+            active = moving
         capacities = VisibilityCapacities(
             incoming=incoming.view(count, 4),
             cameras=cameras,

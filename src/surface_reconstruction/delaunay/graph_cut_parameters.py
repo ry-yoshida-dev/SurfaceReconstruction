@@ -6,6 +6,7 @@ from graph_analysis.algorithms import MaximumFlowMethod
 
 from ..device import Device
 from ..kernel_backend import KernelBackend
+from ..precision import Precision
 
 
 @dataclass(frozen=True)
@@ -30,12 +31,21 @@ class GraphCutParameters:
         Cost of separating the infinite cells beyond two convex hull facets that
         share an edge, relative to the mean weight of a line of sight; hull facets
         that no line of sight reaches take the side of their neighbors.
+    jitter : float, default 1e-5
+        Largest displacement of the points, relative to the size of the scene, for
+        the tetrahedralization and the walks, deterministic per point order; it
+        puts cospherical points, as on grids, in general position, without flat
+        tetrahedra. The mesh keeps the exact positions.
     neighbor_count : int, default 8
         Neighbor k whose distance measures a point's spacing.
     maximum_flow_method : MaximumFlowMethod, default MaximumFlowMethod.DINIC
         Maximum flow algorithm of the minimum cut.
     device : Device, default Device.AUTO
         Device of the ray walks.
+    precision : Precision, default Precision.SINGLE
+        Floating-point precision of the ray walks; the walks run in the unit cube
+        around the samples, so single precision resolves about a ten-millionth of
+        the scene.
     kernel_backend : KernelBackend, default KernelBackend.AUTO
         Implementation of the ray walks.
 
@@ -49,9 +59,11 @@ class GraphCutParameters:
     behind_factor: float = 0.05
     quality_weight: float = 1.0
     hull_smoothness: float = 1.0
+    jitter: float = 1e-5
     neighbor_count: int = 8
     maximum_flow_method: MaximumFlowMethod = MaximumFlowMethod.DINIC
     device: Device = Device.AUTO
+    precision: Precision = Precision.SINGLE
     kernel_backend: KernelBackend = KernelBackend.AUTO
 
     def __post_init__(self) -> None:
@@ -64,5 +76,7 @@ class GraphCutParameters:
             raise ValueError("Invalid quality weight: it must be nonnegative.")
         if not self.hull_smoothness >= 0.0:
             raise ValueError("Invalid hull smoothness: it must be nonnegative.")
+        if not 0.0 <= self.jitter < 1e-2:
+            raise ValueError("Invalid jitter: it must be in [0, 0.01).")
         if self.neighbor_count < 1:
             raise ValueError("Invalid neighbor count: at least one.")

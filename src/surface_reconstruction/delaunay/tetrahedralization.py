@@ -19,8 +19,9 @@ class Tetrahedralization:
     """
     Delaunay tetrahedralization of points, with its adjacency.
 
-    Every tetrahedron is positively oriented: its fourth corner lies on the side of
-    the first three that their counterclockwise order faces. Facet k of a tetrahedron
+    Every tetrahedron of positive volume is positively oriented: its fourth corner
+    lies on the side of the first three that their counterclockwise order faces.
+    Cospherical points, as on grids, can also give flat tetrahedra of zero volume. Facet k of a tetrahedron
     is the one opposite its corner k; the neighbor across it is -1 on the convex hull.
 
     Parameters
@@ -33,12 +34,17 @@ class Tetrahedralization:
         Tetrahedron across each facet, (T, 4), or -1.
     mirrors : Int64Array
         Index of the same facet in the neighbor across it, (T, 4), or -1.
+    representatives : Int64Array
+        Vertex that stands for each point, (N,): the point itself, or for a point
+        that the tetrahedralization merged into another, as repeated points are,
+        the vertex nearest to it.
     """
 
     points: Float64Array
     tetrahedra: Int64Array
     neighbors: Int64Array
     mirrors: Int64Array
+    representatives: Int64Array
 
     @classmethod
     def build(cls, points: Float64Array) -> Tetrahedralization:
@@ -49,7 +55,9 @@ class Tetrahedralization:
         ----------
         points : Float64Array
             Positions with shape (N, 3), at least four and not coplanar. Repeated
-            points become vertices of no tetrahedron.
+            points become vertices of no tetrahedron. Qhull's tolerances are
+            relative to the coordinates, so points far from the origin should be
+            centered first.
 
         Returns
         -------
@@ -77,13 +85,17 @@ class Tetrahedralization:
         mirrors[tetrahedron, facet] = np.argmax(
             np.equal(neighbors[across], tetrahedron[:, None]), axis=1
         )
-        for array in (positions, tetrahedra, neighbors, mirrors):
+        representatives = np.arange(len(positions), dtype=np.int64)
+        merged = np.asarray(delaunay.coplanar, dtype=np.int64).reshape(-1, 3)
+        representatives[merged[:, 0]] = merged[:, 2]
+        for array in (positions, tetrahedra, neighbors, mirrors, representatives):
             array.setflags(write=False)
         return cls(
             points=positions,
             tetrahedra=tetrahedra,
             neighbors=neighbors,
             mirrors=mirrors,
+            representatives=representatives,
         )
 
     @property

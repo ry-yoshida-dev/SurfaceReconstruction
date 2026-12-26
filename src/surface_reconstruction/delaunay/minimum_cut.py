@@ -61,12 +61,17 @@ class MinimumCut:
         -------
         BoolArray
             Whether each node is on the source side, (node_count,).
+
+        Raises
+        ------
+        ValueError
+            If the source and sink capacities are all zero or not finite.
         """
+        total = max(float(np.sum(source_capacities)), float(np.sum(sink_capacities)))
+        if not (np.isfinite(total) and total > 0.0):
+            raise ValueError("Invalid capacities: the terminals need finite capacity.")
         source, sink = node_count, node_count + 1
         nodes = np.arange(node_count, dtype=np.int64)
-        total = max(
-            float(np.sum(source_capacities)), float(np.sum(sink_capacities)), 1e-300
-        )
         scale = _FLOW_LIMIT / total
         edges = np.maximum(np.rint(edge_capacities * scale), 1.0)
         terminals = np.rint(

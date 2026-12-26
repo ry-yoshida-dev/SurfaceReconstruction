@@ -14,6 +14,7 @@ Delaunay graph-cut meshing: the tetrahedra of the samples are labeled inside or 
 | [tetrahedralization.py](tetrahedralization.py) | `Tetrahedralization`: positively oriented Delaunay tetrahedra with neighbors, facet planes, circumspheres, and hull adjacency |
 | [walk_geometry.py](walk_geometry.py) | `WalkGeometry`: the tetrahedralization tensors on the compute device |
 | [vertex_cones.py](vertex_cones.py) | `VertexCones`: the tetrahedron that a direction leaves a vertex into |
+| [lines_of_sight.py](lines_of_sight.py) | `LinesOfSight`: the lines of sight from the vertices to their cameras, with merged points given to their vertices |
 | [ray_walker.py](ray_walker.py) | `RayWalker`: abstract walks of segments from vertices, facet by facet |
 | [visibility_capacities.py](visibility_capacities.py) | `VisibilityCapacities`: the free-space capacities that the walks accumulate |
 | [minimum_cut.py](minimum_cut.py) | `MinimumCut`: the minimum cut of real capacities, by the exact integer maximum flow of GraphAnalysis |
