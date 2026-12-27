@@ -8,9 +8,9 @@ from .level_system import LevelSystem
 
 
 @dataclass(frozen=True)
-class ConjugateGradient:
+class ConjugateGradientSolver:
     """
-    Conjugate gradients with a Jacobi preconditioner.
+    Solve level systems by conjugate gradients with a Jacobi preconditioner.
 
     Parameters
     ----------

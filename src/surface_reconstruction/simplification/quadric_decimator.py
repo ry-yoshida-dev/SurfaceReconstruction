@@ -9,10 +9,10 @@ from array_type import BoolArray, Float64Array, Int64Array
 from ..mesh.mesh_edges import MeshEdges
 from ..mesh.triangle_mesh import TriangleMesh
 from ..mesh.vertex_faces import VertexFaces
-from .collapse_placement import CollapsePlacement
-from .collapse_validity import CollapseValidity
+from .collapse_placer import CollapsePlacer
+from .collapse_validator import CollapseValidator
 from .color_quadrics import ColorQuadrics
-from .independent_collapses import IndependentCollapses
+from .independent_collapse_selector import IndependentCollapseSelector
 from .vertex_quadrics import VertexQuadrics
 
 
@@ -50,9 +50,9 @@ class QuadricDecimator:
         Weight of the color error: a difference over the full color range costs as
         much as a distance of this many mean edge lengths of the input. Zero places
         vertices by geometry alone; colors still follow the faces.
-    placement : CollapsePlacement, default CollapsePlacement()
+    placer : CollapsePlacer, default CollapsePlacer()
         Position that each edge collapses into.
-    validity : CollapseValidity, default CollapseValidity()
+    validator : CollapseValidator, default CollapseValidator()
         Collapses that are allowed.
 
     Raises
@@ -64,8 +64,8 @@ class QuadricDecimator:
     boundary_weight: float = 1.0
     candidate_fraction: float = 0.25
     color_weight: float = 1.0
-    placement: CollapsePlacement = field(default_factory=CollapsePlacement)
-    validity: CollapseValidity = field(default_factory=CollapseValidity)
+    placer: CollapsePlacer = field(default_factory=CollapsePlacer)
+    validator: CollapseValidator = field(default_factory=CollapseValidator)
 
     def __post_init__(self) -> None:
         """Validate the settings."""
@@ -145,13 +145,13 @@ class QuadricDecimator:
                 stale_quadrics = stale_quadrics + color_scale * color_quadrics.reduced(
                     stale_first, stale_second
                 )
-            positions[is_stale], errors[is_stale] = self.placement.place(
+            positions[is_stale], errors[is_stale] = self.placer.place(
                 stale_quadrics,
                 vertices[stale_first],
                 vertices[stale_second],
             )
             priced_keys, priced_positions, priced_errors = keys, positions, errors
-            candidates = np.flatnonzero(self.validity.topological(edges, count))
+            candidates = np.flatnonzero(self.validator.topological(edges, count))
             limit = math.ceil(self.candidate_fraction * edges.edge_count)
             if len(candidates) > limit:
                 candidates = candidates[
@@ -217,12 +217,12 @@ class QuadricDecimator:
         is_checked = np.zeros(edges.edge_count, dtype=np.bool_)
         while True:
             taken = np.flatnonzero(
-                IndependentCollapses().select(edges.edges, ranks, count)
+                IndependentCollapseSelector().select(edges.edges, ranks, count)
             )
             unchecked = taken[~is_checked[taken]]
             if len(unchecked) == 0:
                 return taken
-            is_valid = self.validity.geometric(
+            is_valid = self.validator.geometric(
                 vertices,
                 faces,
                 vertex_faces,

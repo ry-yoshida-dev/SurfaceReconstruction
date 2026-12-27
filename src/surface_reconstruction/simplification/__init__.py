@@ -1,5 +1,5 @@
-from .collapse_placement import CollapsePlacement
-from .collapse_validity import CollapseValidity
+from .collapse_placer import CollapsePlacer
+from .collapse_validator import CollapseValidator
 from .quadric_decimator import QuadricDecimator
 
-__all__ = ["CollapsePlacement", "CollapseValidity", "QuadricDecimator"]
+__all__ = ["CollapsePlacer", "CollapseValidator", "QuadricDecimator"]

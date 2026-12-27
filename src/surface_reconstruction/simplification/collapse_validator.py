@@ -19,9 +19,9 @@ def _all(conditions: list[BoolArray]) -> BoolArray:
 
 
 @dataclass(frozen=True)
-class CollapseValidity:
+class CollapseValidator:
     """
-    Edge collapses that keep the surface a manifold and its faces unfolded.
+    Accept the edge collapses that keep the surface a manifold and its faces unfolded.
 
     Topologically, an edge may collapse when its vertices share no neighbors besides
     the far corners of its faces (the link condition of Dey et al., 1999), when it

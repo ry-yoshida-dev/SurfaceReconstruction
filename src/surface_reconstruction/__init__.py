@@ -1,5 +1,5 @@
 from .cleaning import ComponentFilter, SampleDistanceTrimmer
-from .color_transfer import ColorTransfer
+from .color_transferrer import ColorTransferrer
 from .delaunay import DelaunayGraphCut, GraphCutParameters, Tetrahedralization
 from .device import Device
 from .kernel_backend import KernelBackend
@@ -14,7 +14,7 @@ from .poisson import (
     SurfaceExtractor,
 )
 from .precision import Precision
-from .simplification import CollapsePlacement, CollapseValidity, QuadricDecimator
+from .simplification import CollapsePlacer, CollapseValidator, QuadricDecimator
 from .surface_mesher import SurfaceMesher
 from .surface_meshers import GraphCutMesher, PoissonMesher
 from .texturing import (
@@ -30,10 +30,10 @@ from .texturing import (
 from .unit_cube import UnitCube
 
 __all__ = [
-    "CollapsePlacement",
-    "CollapseValidity",
+    "CollapsePlacer",
+    "CollapseValidator",
     "ColorAdjustment",
-    "ColorTransfer",
+    "ColorTransferrer",
     "ComponentFilter",
     "DataTerm",
     "DelaunayGraphCut",

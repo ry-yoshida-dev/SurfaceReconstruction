@@ -12,9 +12,9 @@ def _apply(matrices: Float64Array, vectors: Float64Array) -> Float64Array:
 
 
 @dataclass(frozen=True)
-class CollapsePlacement:
+class CollapsePlacer:
     """
-    Position of the vertex that an edge collapses into, minimizing its quadric error.
+    Place the vertex that an edge collapses into, minimizing its quadric error.
 
     The minimizer solves A v = -b for the quadric [[A, b], [b^T, c]]. Where A is
     singular or nearly so, as on flat or straight stretches of surface, the solve

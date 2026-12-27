@@ -9,7 +9,7 @@ from rotation import SingleRotation
 from ..mesh.triangle_mesh import TriangleMesh
 from .candidate_finder import CandidateFinder
 from .color_adjuster import ColorAdjuster
-from .color_adjusters.global_leveling import GlobalLeveling
+from .color_adjusters.global_leveling import GlobalLevelingColorAdjuster
 from .texture_atlas_builder import TextureAtlasBuilder
 from .texture_view import TextureView
 from .textured_mesh import TexturedMesh
@@ -33,7 +33,7 @@ class MeshTexturer:
         Visible views of every face and their scores.
     labeler : ViewLabeler, default AlphaExpansionLabeler()
         View of every face; see :class:`ViewSelection` for the methods.
-    color_adjuster : ColorAdjuster, default GlobalLeveling()
+    color_adjuster : ColorAdjuster, default GlobalLevelingColorAdjuster()
         Color offsets across seams; see :class:`ColorAdjustment` for the methods.
     atlas_builder : TextureAtlasBuilder, default TextureAtlasBuilder()
         Layout and baking of the texture pages.
@@ -41,7 +41,7 @@ class MeshTexturer:
 
     candidate_finder: CandidateFinder = field(default_factory=CandidateFinder)
     labeler: ViewLabeler = field(default_factory=AlphaExpansionLabeler)
-    color_adjuster: ColorAdjuster = field(default_factory=GlobalLeveling)
+    color_adjuster: ColorAdjuster = field(default_factory=GlobalLevelingColorAdjuster)
     atlas_builder: TextureAtlasBuilder = field(default_factory=TextureAtlasBuilder)
 
     def texture[M: CameraModel, S: SingleRotation](

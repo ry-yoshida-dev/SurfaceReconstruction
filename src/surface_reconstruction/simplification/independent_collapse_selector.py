@@ -15,9 +15,9 @@ def _all(conditions: list[BoolArray]) -> BoolArray:
 
 
 @dataclass(frozen=True)
-class IndependentCollapses:
+class IndependentCollapseSelector:
     """
-    Edges that collapse at once without touching each other's faces.
+    Select edges that collapse at once without touching each other's faces.
 
     Collapsing an edge changes the faces around its two vertices, which involve only
     their neighbors. An edge is taken when it ranks first among all candidate edges

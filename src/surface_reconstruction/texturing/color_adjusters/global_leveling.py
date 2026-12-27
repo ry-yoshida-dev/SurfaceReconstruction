@@ -18,7 +18,7 @@ from ..texture_view import TextureView
 
 
 @dataclass(frozen=True)
-class GlobalLeveling(ColorAdjuster):
+class GlobalLevelingColorAdjuster(ColorAdjuster):
     """
     Global seam leveling (Lempitsky and Ivanov, 2007; Waechter et al., 2014).
 

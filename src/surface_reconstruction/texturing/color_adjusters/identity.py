@@ -15,8 +15,8 @@ from ..texture_view import TextureView
 
 
 @dataclass(frozen=True)
-class NoAdjustment(ColorAdjuster):
-    """The colors of the views as they are."""
+class IdentityColorAdjuster(ColorAdjuster):
+    """Keep the colors of the views as they are."""
 
     @override
     def adjust[M: CameraModel, S: SingleRotation](

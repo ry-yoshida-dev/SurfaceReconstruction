@@ -1,6 +1,6 @@
 from .candidate_finder import CandidateFinder
 from .color_adjuster import ColorAdjuster
-from .color_adjusters import GlobalLeveling, NoAdjustment
+from .color_adjusters import GlobalLevelingColorAdjuster, IdentityColorAdjuster
 from .color_adjustment import ColorAdjustment
 from .data_term import DataTerm
 from .gradient_operator import GradientOperator
@@ -28,12 +28,12 @@ __all__ = [
     "ColorAdjustment",
     "DataTerm",
     "GradientOperator",
-    "GlobalLeveling",
+    "GlobalLevelingColorAdjuster",
     "ImageSampler",
     "MaxRectsPacker",
     "MeshRasterizer",
     "MeshTexturer",
-    "NoAdjustment",
+    "IdentityColorAdjuster",
     "PngWriter",
     "RectanglePacker",
     "RectanglePacking",

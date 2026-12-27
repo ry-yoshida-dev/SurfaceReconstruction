@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 from typing import override
 
 from ..cleaning.sample_distance_trimmer import SampleDistanceTrimmer
-from ..color_transfer import ColorTransfer
+from ..color_transferrer import ColorTransferrer
 from ..mesh.triangle_mesh import TriangleMesh
 from ..oriented_points import OrientedPoints
 from ..poisson.screened_poisson import ScreenedPoisson
@@ -28,14 +28,14 @@ class PoissonMesher(SurfaceMesher):
         Iso-surface of the function.
     trimmer : SampleDistanceTrimmer or None, default None
         Removes the faces far from the samples; None keeps the closed surface.
-    color_transfer : ColorTransfer, default ColorTransfer()
+    color_transferrer : ColorTransferrer, default ColorTransferrer()
         Vertex colors from colored samples.
     """
 
     reconstruction: ScreenedPoisson = field(default_factory=ScreenedPoisson)
     extractor: SurfaceExtractor = field(default_factory=SurfaceExtractor)
     trimmer: SampleDistanceTrimmer | None = None
-    color_transfer: ColorTransfer = field(default_factory=ColorTransfer)
+    color_transferrer: ColorTransferrer = field(default_factory=ColorTransferrer)
 
     @override
     def mesh(self, samples: OrientedPoints) -> TriangleMesh:
@@ -49,4 +49,4 @@ class PoissonMesher(SurfaceMesher):
             mesh = self.trimmer.trim(mesh, samples.points)
         if samples.colors is None:
             return mesh
-        return self.color_transfer.transfer(mesh, samples.points, samples.colors)
+        return self.color_transferrer.transfer(mesh, samples.points, samples.colors)

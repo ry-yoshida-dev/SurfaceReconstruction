@@ -41,7 +41,7 @@ Mesh oriented points, trim the surface that they do not support, and color it:
 
 ```python
 from surface_reconstruction import (
-    ColorTransfer,
+    ColorTransferrer,
     ComponentFilter,
     OrientedPoints,
     PoissonParameters,
@@ -56,7 +56,7 @@ function = ScreenedPoisson(PoissonParameters(max_depth=9)).reconstruct(samples)
 mesh = SurfaceExtractor().extract(function)
 mesh = SampleDistanceTrimmer(max_ratio=2.0).trim(mesh, samples.points)
 mesh = ComponentFilter(min_area_ratio=0.01).filter(mesh)
-mesh = ColorTransfer().transfer(mesh, samples.points, colors)
+mesh = ColorTransferrer().transfer(mesh, samples.points, colors)
 mesh = QuadricDecimator().decimate(mesh, face_count=200_000)
 mesh.write_ply("mesh.ply")
 ```

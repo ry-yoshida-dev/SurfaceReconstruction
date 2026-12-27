@@ -1,4 +1,4 @@
-from .global_leveling import GlobalLeveling
-from .no_adjustment import NoAdjustment
+from .global_leveling import GlobalLevelingColorAdjuster
+from .identity import IdentityColorAdjuster
 
-__all__ = ["GlobalLeveling", "NoAdjustment"]
+__all__ = ["GlobalLevelingColorAdjuster", "IdentityColorAdjuster"]

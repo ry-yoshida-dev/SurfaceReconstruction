@@ -26,8 +26,8 @@ dependencies = [
     "scipy>=1.15",
     "torch>=2.9",
     "array-type>=0.1.0",
-    "camera-parameter>=0.3.2",
-    "rotation>=0.1.0",
+    "camera-parameter>=0.4.0",
+    "rotation>=0.4.0",
     "graph-analysis>=0.1.0",
 ]
 

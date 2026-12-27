@@ -22,5 +22,5 @@ Screened Poisson reconstruction on an adaptive octree of quadratic B-splines, an
 | [level_stencil.py](level_stencil.py) | `LevelStencil`: the divergence of a vector field and the diagonal of the stiffness |
 | [level_transfer.py](level_transfer.py) | `LevelTransfer`: exact prolongation to a finer level and its transpose |
 | [level_system.py](level_system.py) | `LevelSystem`: the normal equations of the unknown nodes of a level |
-| [conjugate_gradient.py](conjugate_gradient.py) | `ConjugateGradient`: Jacobi-preconditioned conjugate gradients |
+| [conjugate_gradient_solver.py](conjugate_gradient_solver.py) | `ConjugateGradientSolver`: Jacobi-preconditioned conjugate gradients |
 | [laplacian_kernel.py](laplacian_kernel.py) | `LaplacianKernel`: the stiffness matrix applied at the unknown nodes |

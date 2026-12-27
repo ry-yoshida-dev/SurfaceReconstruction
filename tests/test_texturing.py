@@ -25,10 +25,10 @@ from surface_reconstruction.texturing import (
     AlphaExpansionLabeler,
     CandidateFinder,
     DataTerm,
-    GlobalLeveling,
+    GlobalLevelingColorAdjuster,
+    IdentityColorAdjuster,
     ImageSampler,
     MeshRasterizer,
-    NoAdjustment,
     PngWriter,
     TextureAtlasBuilder,
     TexturedMesh,
@@ -232,9 +232,9 @@ def test_global_leveling_matches_views_across_seams() -> None:
     candidates = CPU_FINDER.find(mesh, views)
     adjacency = FaceAdjacency.of(mesh.faces, mesh.vertex_count)
     labels = ViewSelection.ALPHA_EXPANSION.build().label(candidates, adjacency)
-    leveling = GlobalLeveling()
-    ends, other_ends, gaps = leveling._seam_ends(mesh, views, labels)  # pyright: ignore[reportPrivateUsage]
-    offsets = leveling.adjust(mesh, views, labels)
+    adjuster = GlobalLevelingColorAdjuster()
+    ends, other_ends, gaps = adjuster._seam_ends(mesh, views, labels)  # pyright: ignore[reportPrivateUsage]
+    offsets = adjuster.adjust(mesh, views, labels)
     assert offsets.shape == (mesh.face_count, 3, 3)
     # Offsets of every vertex and view, read back from the face corners.
     view_count = len(views)
@@ -247,7 +247,7 @@ def test_global_leveling_matches_views_across_seams() -> None:
     after = middle(np.abs(gaps + first - second))
     assert after < 0.2 * before
     np.testing.assert_array_equal(
-        NoAdjustment().adjust(mesh, views, labels), np.zeros_like(offsets)
+        IdentityColorAdjuster().adjust(mesh, views, labels), np.zeros_like(offsets)
     )
 
 

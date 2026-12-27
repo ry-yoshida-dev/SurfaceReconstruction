@@ -8,7 +8,7 @@ from ..kernel_backend import KernelBackend
 from ..oriented_points import OrientedPoints
 from ..unit_cube import UnitCube
 from .brick_level import BrickLevel
-from .conjugate_gradient import ConjugateGradient
+from .conjugate_gradient_solver import ConjugateGradientSolver
 from .indicator_function import IndicatorFunction
 from .laplacian_kernel import LaplacianKernel
 from .laplacian_kernels import MetalLaplacianKernel, TensorLaplacianKernel
@@ -132,7 +132,7 @@ class ScreenedPoisson:
                     level, coarse_field
                 )
 
-        solver = ConjugateGradient(
+        solver = ConjugateGradientSolver(
             parameters.iterations, parameters.tolerance, parameters.check_interval
         )
         kernel = self._kernel(parameters.kernel_backend.resolve(device, dtype))

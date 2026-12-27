@@ -3,8 +3,8 @@ from __future__ import annotations
 from enum import StrEnum
 
 from .color_adjuster import ColorAdjuster
-from .color_adjusters.global_leveling import GlobalLeveling
-from .color_adjusters.no_adjustment import NoAdjustment
+from .color_adjusters.global_leveling import GlobalLevelingColorAdjuster
+from .color_adjusters.identity import IdentityColorAdjuster
 
 
 class ColorAdjustment(StrEnum):
@@ -33,6 +33,6 @@ class ColorAdjustment(StrEnum):
         """
         match self:
             case ColorAdjustment.GLOBAL_LEVELING:
-                return GlobalLeveling()
+                return GlobalLevelingColorAdjuster()
             case ColorAdjustment.NONE:
-                return NoAdjustment()
+                return IdentityColorAdjuster()

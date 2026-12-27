@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from surface_reconstruction import (
-    ColorTransfer,
+    ColorTransferrer,
     ComponentFilter,
     Device,
     PoissonParameters,
@@ -90,13 +90,13 @@ def test_color_transfer() -> None:
     mesh = grid(4, 0.0)
     points = np.array([[0.0, 0.0, 0.0], [1.0, 1.0, 0.0]])
     colors = np.array([[255, 0, 0], [0, 0, 255]], dtype=np.uint8)
-    colored = ColorTransfer(neighbor_count=2).transfer(mesh, points, colors)
+    colored = ColorTransferrer(neighbor_count=2).transfer(mesh, points, colors)
     assert colored.vertex_colors is not None
     np.testing.assert_array_equal(colored.vertex_colors[:1], [[255, 0, 0]])
     np.testing.assert_array_equal(colored.vertex_colors[-1:], [[0, 0, 255]])
     np.testing.assert_array_equal(colored.faces, mesh.faces)
     with pytest.raises(ValueError, match="RGB"):
-        _ = ColorTransfer().transfer(mesh, points, colors[:1])
+        _ = ColorTransferrer().transfer(mesh, points, colors[:1])
 
 
 def test_trimmer_spaces_duplicated_samples() -> None:

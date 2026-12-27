@@ -10,9 +10,9 @@ from .mesh.triangle_mesh import TriangleMesh
 
 
 @dataclass(frozen=True)
-class ColorTransfer:
+class ColorTransferrer:
     """
-    Vertex colors interpolated from the colors of the nearest samples.
+    Interpolate vertex colors from the colors of the nearest samples.
 
     Each vertex takes the Gaussian-weighted mean color of its k nearest samples, with
     a multiple of the distance to the nearest of them as the width; a vertex on a

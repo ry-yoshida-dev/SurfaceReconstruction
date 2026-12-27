@@ -11,12 +11,12 @@ from surface_reconstruction import (
 )
 from surface_reconstruction.mesh import MeshEdges, VertexFaces
 from surface_reconstruction.simplification import (
-    CollapsePlacement,
-    CollapseValidity,
+    CollapsePlacer,
+    CollapseValidator,
     QuadricDecimator,
 )
-from surface_reconstruction.simplification.independent_collapses import (
-    IndependentCollapses,
+from surface_reconstruction.simplification.independent_collapse_selector import (
+    IndependentCollapseSelector,
 )
 
 from .surfaces import euler_characteristic, is_closed_oriented_manifold, largest, sphere
@@ -42,9 +42,9 @@ def test_settings_validation() -> None:
     with pytest.raises(ValueError, match="fraction"):
         _ = QuadricDecimator(candidate_fraction=0.0)
     with pytest.raises(ValueError, match="tolerance"):
-        _ = CollapsePlacement(singular_tolerance=1.0)
+        _ = CollapsePlacer(singular_tolerance=1.0)
     with pytest.raises(ValueError, match="cosine"):
-        _ = CollapseValidity(min_normal_cosine=1.0)
+        _ = CollapseValidator(min_normal_cosine=1.0)
     with pytest.raises(ValueError, match="face count"):
         _ = QuadricDecimator().decimate(grid(2), -1)
 
@@ -73,7 +73,7 @@ def test_placement_minimizes_the_quadric() -> None:
     planes = np.concatenate([normals, -normals @ point[:, None]], axis=1)
     quadric = planes.T @ planes
     flat = planes[2:3].T @ planes[2:3]
-    positions, errors = CollapsePlacement().place(
+    positions, errors = CollapsePlacer().place(
         np.stack([quadric, flat]),
         np.array([[0.0, 0.0, 0.0], [0.0, 0.0, 0.0]]),
         np.array([[2.0, 0.0, 0.0], [2.0, 2.0, 0.0]]),
@@ -88,7 +88,7 @@ def test_independent_collapses_do_not_touch() -> None:
     mesh = grid(10)
     edges = MeshEdges.of(mesh.faces, mesh.vertex_count)
     ranks = np.random.default_rng(0).permutation(edges.edge_count).astype(np.int64)
-    taken = IndependentCollapses().select(edges.edges, ranks, mesh.vertex_count)
+    taken = IndependentCollapseSelector().select(edges.edges, ranks, mesh.vertex_count)
     assert np.any(taken)
     # No edge joins two taken edges, nor do they share a vertex.
     owner = np.full(mesh.vertex_count, -1)
