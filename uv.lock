@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-20T23:59:34.969976Z"
+exclude-newer = "2026-12-20T23:59:44.269353Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -921,7 +921,7 @@ wheels = [
 
 [[package]]
 name = "surface-reconstruction"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "." }
 dependencies = [
     { name = "array-type" },
