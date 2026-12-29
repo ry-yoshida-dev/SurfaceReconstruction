@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-22T23:39:47.392308Z"
+exclude-newer = "2026-12-22T23:54:00.106689Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -180,7 +180,7 @@ wheels = [
 
 [[package]]
 name = "graph-analysis"
-version = "0.2.0"
+version = "0.2.1"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -189,9 +189,9 @@ dependencies = [
     { name = "parameter-validator" },
     { name = "scipy" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.2.0/graph_analysis-0.2.0.tar.gz", hash = "sha256:ebf0fdad519d2823c92f809bf9144aa3a2f52567338e4a7aa51ed1c1b2e306c2" }
+sdist = { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.2.1/graph_analysis-0.2.1.tar.gz", hash = "sha256:72cf5867d314542f2689992a3d3ea1189d714216b595a5c2ebcacbad34be44ff" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.2.0/graph_analysis-0.2.0-py3-none-any.whl", hash = "sha256:fc920626e4957785f94d34a7b5bdebad8a6dec574e7ff1178b7cc5dac96d24b7" },
+    { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.2.1/graph_analysis-0.2.1-py3-none-any.whl", hash = "sha256:78b219bac59619986c8b40c336bb7104cebe19a456e7aa833648cf7c2198daba" },
 ]
 
 [[package]]
