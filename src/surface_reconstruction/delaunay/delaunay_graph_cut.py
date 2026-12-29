@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import torch
 from array_type import BoolArray, Float64Array, Int64Array
-from graph_analysis import Graph
+from graph_analysis import WeightMatrix
 from graph_analysis.algorithms import MaximumFlowMethod, TerminalCutSolver
 from scipy.spatial import KDTree
 
@@ -180,7 +180,7 @@ class DelaunayGraphCut:
         inside_capacities: Float64Array,
     ) -> BoolArray:
         """Return which cells a minimum cut leaves outside, with the source."""
-        graph = Graph.from_edges(cell_count, sources, targets, capacities)
+        graph = WeightMatrix.from_edges(cell_count, sources, targets, capacities)
         cut = TerminalCutSolver(method).solve(
             graph, outside_capacities, inside_capacities
         )

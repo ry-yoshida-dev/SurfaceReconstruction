@@ -5,7 +5,7 @@ from typing import override
 
 import numpy as np
 from array_type import Int64Array
-from graph_analysis import EdgeDirection, Graph
+from graph_analysis import EdgeDirection, WeightMatrix
 from graph_analysis.algorithms import AlphaExpansion, LabelCosts, MaximumFlowMethod
 
 from ...mesh.face_adjacency import FaceAdjacency
@@ -76,7 +76,7 @@ class AlphaExpansionLabeler(ViewLabeler):
             where=face_maxima > 0.0,
         )
         pairs = adjacency.pairs
-        graph = Graph.from_edges(
+        graph = WeightMatrix.from_edges(
             candidates.face_count,
             pairs[:, 0],
             pairs[:, 1],

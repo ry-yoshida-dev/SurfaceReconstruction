@@ -9,7 +9,7 @@ resolution-markers = [
 ]
 
 [options]
-exclude-newer = "2026-12-22T23:20:56.559755Z"
+exclude-newer = "2026-12-22T23:39:18.975739Z"
 exclude-newer-span = "P7D"
 
 [options.exclude-newer-package]
@@ -180,7 +180,7 @@ wheels = [
 
 [[package]]
 name = "graph-analysis"
-version = "0.1.0"
+version = "0.2.0"
 source = { registry = "https://ry-yoshida-dev.github.io/python-index/simple/" }
 dependencies = [
     { name = "array-type" },
@@ -189,9 +189,9 @@ dependencies = [
     { name = "parameter-validator" },
     { name = "scipy" },
 ]
-sdist = { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.1.0/graph_analysis-0.1.0.tar.gz", hash = "sha256:338640f214dfd3667ea62ffd84bf36e41047eac0ff8a16295e0beeeeb6790f32" }
+sdist = { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.2.0/graph_analysis-0.2.0.tar.gz", hash = "sha256:ebf0fdad519d2823c92f809bf9144aa3a2f52567338e4a7aa51ed1c1b2e306c2" }
 wheels = [
-    { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.1.0/graph_analysis-0.1.0-py3-none-any.whl", hash = "sha256:fb2cc54c379bb3e7135d41ba9c57b7cc83ecdad823e0f2d90dc8eae41248374b" },
+    { url = "https://github.com/ry-yoshida-dev/GraphAnalysis/releases/download/v0.2.0/graph_analysis-0.2.0-py3-none-any.whl", hash = "sha256:fc920626e4957785f94d34a7b5bdebad8a6dec574e7ff1178b7cc5dac96d24b7" },
 ]
 
 [[package]]
@@ -947,7 +947,7 @@ dev = [
 requires-dist = [
     { name = "array-type", specifier = ">=0.1.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "camera-parameter", specifier = ">=0.4.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
-    { name = "graph-analysis", specifier = ">=0.1.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
+    { name = "graph-analysis", specifier = ">=0.2.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "numpy", specifier = ">=2.2" },
     { name = "rotation", specifier = ">=0.4.0", index = "https://ry-yoshida-dev.github.io/python-index/simple/" },
     { name = "scipy", specifier = ">=1.15" },
