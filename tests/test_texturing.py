@@ -7,6 +7,13 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from camera_parameter import (
+    EquirectangularCameraModel,
+    PixelOrigin,
+    RadialTangentialCameraModel,
+    SingleCameraParameter,
+    SingleIntrinsic,
+)
 
 from surface_reconstruction import (
     ColorAdjustment,
@@ -138,6 +145,68 @@ def test_occluder_crossing_behind_the_camera_hides_faces() -> None:
     np.testing.assert_array_equal(raster.face_index.numpy(), whole.face_index.numpy())
     faces, _, _ = CPU_FINDER.view_candidates(mesh, view, raster)
     assert not np.any(faces < 2)
+
+
+def test_faces_beyond_a_lens_domain_still_occlude() -> None:
+    # The radial map turns back at a radius that every corner of the wall exceeds.
+    pose = overhead_view().camera.extrinsic
+    camera = SingleCameraParameter(
+        intrinsic=SingleIntrinsic(
+            camera_model=RadialTangentialCameraModel.create(
+                fx=300.0, fy=300.0, cx=159.5, cy=119.5, k1=-0.25
+            ),
+            image_size=np.array([320, 240]),
+            pixel_origin=PixelOrigin.CENTER,
+        ),
+        extrinsic=pose,
+    )
+    view = TextureView(image=np.zeros((240, 320, 3), np.uint8), camera=camera)
+    wall = square(20.0, 0.0)
+    _, is_valid = view.to_corner_pixels(wall.vertices)
+    assert not np.any(is_valid)
+    raster = MeshRasterizer(device=Device.CPU).rasterize(
+        view, wall.vertices, wall.faces
+    )
+    assert np.count_nonzero(raster.face_index.numpy() >= 0) > 0.99 * 320 * 240
+
+
+def test_panoramas_do_not_smear_faces_across_the_image() -> None:
+    camera = SingleCameraParameter(
+        intrinsic=SingleIntrinsic(
+            camera_model=EquirectangularCameraModel.from_image_size(
+                width=256, height=128, corner_offset=-0.5
+            ),
+            image_size=np.array([256, 128]),
+            pixel_origin=PixelOrigin.CENTER,
+        ),
+        extrinsic=look_at(
+            np.zeros(3), np.array([1.0, 0.0, 0.0]), 256, 128, 1.0
+        ).extrinsic,
+    )
+    view = TextureView(image=np.zeros((128, 256, 3), np.uint8), camera=camera)
+    # A square two units behind the camera, facing it, and a wall ahead of it.
+    y, z = np.array([-0.5, 0.5, 0.5, -0.5]), np.array([-0.5, -0.5, 0.5, 0.5])
+    behind = np.stack([np.full(4, -2.0), y, z], axis=1)
+    ahead = np.stack([np.full(4, 3.0), y, z], axis=1)
+    mesh = TriangleMesh(
+        np.concatenate([behind, ahead]),
+        np.array([[0, 1, 2], [0, 2, 3], [4, 6, 5], [4, 7, 6]]),
+    )
+    pixels, _ = view.to_corner_pixels(mesh.vertices)
+    np.testing.assert_array_equal(
+        view.is_wrapped(mesh.vertices, mesh.faces, pixels), [True, True, False, False]
+    )
+    raster = MeshRasterizer(device=Device.CPU).rasterize(
+        view, mesh.vertices, mesh.faces
+    )
+
+    is_behind = np.isin(raster.face_index.numpy(), [0, 1])
+    seen = np.nonzero(is_behind)[1]
+    # The square spans 14 degrees to either side of the seam.
+    assert len(seen) > 0
+    assert np.all((seen < 11) | (seen >= 245))
+    faces, _, _ = CPU_FINDER.view_candidates(mesh, view, raster)
+    np.testing.assert_array_equal(faces, [2, 3])
 
 
 @pytest.mark.parametrize("elevation", [60.0, 20.0])
@@ -276,6 +345,26 @@ def test_texture_reproduces_the_photographed_pattern(tmp_path: Path) -> None:
     assert sum(line.startswith("vt ") for line in lines) == 3 * mesh.face_count
     assert (tmp_path / "sphere.mtl").exists()
     assert (tmp_path / "sphere_0.png").exists()
+
+
+def test_one_view_has_no_seams_to_level() -> None:
+    image = np.full((240, 320, 3), 64, np.uint8)
+    view = TextureView(image=image, camera=overhead_view().camera)
+    textured = MeshTexturer(candidate_finder=CPU_FINDER).texture(
+        square(0.5, 0.0), [view]
+    )
+    np.testing.assert_allclose(sample_texture(textured), 64 / 255, atol=1e-6)
+
+
+def test_double_precision_images_score_on_every_device() -> None:
+    image = np.random.default_rng(0).uniform(size=(240, 320, 3))
+    view = TextureView(image=image, camera=overhead_view().camera)
+    mesh = square(0.5, 0.0)
+    np.testing.assert_allclose(
+        CandidateFinder().find(mesh, [view]).scores,
+        CPU_FINDER.find(mesh, [view]).scores,
+        rtol=1e-4,
+    )
 
 
 def test_unseen_faces_take_the_fallback_color() -> None:

@@ -27,7 +27,7 @@ class CandidateFinder:
     project inside the image away from the border, and nothing hides it: at every
     pixel center it covers, and at its corners and centroid, it lies no farther
     than the depth that the view's z-buffer holds there, within a relative
-    tolerance. A face seen only in part would copy the occluder into its texture,
+    tolerance. Nor is a view one for a face that wraps around its panorama. A face seen only in part would copy the occluder into its texture,
     so partial views are not candidates. Views that see a face at a grazing angle
     stretch its texture and mix in what lies beyond its silhouette, so they remain
     candidates only for faces that no view sees more frontally.
@@ -165,7 +165,10 @@ class CandidateFinder:
         centroid_pixels, is_centroid_projected = view.to_corner_pixels(centroids)
         occlusion = np.asarray(raster.occlusion.cpu().numpy(), dtype=np.float64)
         is_open = np.logical_and(
-            cosines > self.min_cosine, occlusion <= 1.0 + self.depth_tolerance
+            np.logical_and(
+                cosines > self.min_cosine, occlusion <= 1.0 + self.depth_tolerance
+            ),
+            ~view.is_wrapped(vertices, faces, pixels),
         )
         opened = np.flatnonzero(is_open)
         points = np.concatenate(
@@ -273,8 +276,9 @@ class CandidateFinder:
         image = np.asarray(view.image)
         scale = 1.0 / 255.0 if image.dtype == np.uint8 else 1.0
         # The raw image goes to the device, a quarter of the floats for 8 bits; it
-        # is copied, since the view's image is read-only.
-        values = torch.tensor(image, device=device).to(torch.float32) * scale
+        # is copied, since the view's image is read-only. MPS takes no 64-bit floats.
+        raw = image if image.dtype == np.uint8 else image.astype(np.float32)
+        values = torch.tensor(raw, device=device).to(torch.float32) * scale
         if values.ndim == 3:
             weights = torch.tensor(self.luminance_weights, device=device)
             values = values @ (weights / torch.sum(weights))

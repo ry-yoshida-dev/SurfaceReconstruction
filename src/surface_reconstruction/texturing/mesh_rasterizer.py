@@ -25,7 +25,7 @@ class MeshRasterizer:
     Vertices are projected through the view's camera model, distortion included,
     and each face is filled as the flat triangle of its projected corners: a pixel
     belongs to it when the pixel center lies inside. Faces that cross behind the
-    camera or project far outside the image are intersected with the pixel rays
+    camera, wrap around a panorama, or project far outside the image are intersected with the pixel rays
     instead, so they still occlude: only with the rays of the image tiles whose
     cone of rays meets the bounding sphere of the face. The depth of a pixel is the
     exact distance along its ray, unprojected through the camera model, to the
@@ -118,17 +118,13 @@ class MeshRasterizer:
             np.abs(np.where(corner_valid[:, :, None], face_pixels, 0.0)) > reach,
             axis=(1, 2),
         )
-        is_cast = np.logical_and(
-            is_away,
-            np.logical_or(
-                np.logical_and(np.any(corner_valid, axis=1), ~is_whole),
-                np.logical_and(is_whole, is_huge),
-            ),
+        is_drawn = np.logical_and(
+            np.logical_and(is_whole, ~is_huge),
+            ~view.is_wrapped(vertices, faces, pixels),
         )
-        drawn = np.flatnonzero(
-            np.logical_and(np.logical_and(is_away, is_whole), ~is_huge)
-        )
-        cast = np.flatnonzero(is_cast)
+        drawn = np.flatnonzero(is_away & is_drawn)
+        # A face may cross the image although no corner of it projects validly.
+        cast = np.flatnonzero(is_away & ~is_drawn)
         cast_triangles = torch.as_tensor(
             vertices[faces[cast]] - view.camera_center, dtype=dtype, device=device
         )
@@ -265,7 +261,9 @@ class MeshRasterizer:
 
         A tile's rays lie in the cone about their mean direction whose half angle
         reaches the farthest of them; a face can meet a ray of the tile only if its
-        bounding sphere meets that cone. Tile pixels beyond the image are H * W.
+        bounding sphere meets that cone. Faces are first held against the cone of all
+        rays, which most faces behind the camera miss. Tile pixels beyond the image
+        are H * W.
         """
         device = directions.device
         size = self.tile_size
@@ -285,17 +283,8 @@ class MeshRasterizer:
         if len(triangles) == 0:
             return tile_pixels, empty, empty
         padded = torch.cat([directions, torch.full_like(directions[:1], torch.nan)])
-        units = torch.nn.functional.normalize(padded[tile_pixels], dim=2)
-        is_ray = torch.isfinite(units).all(dim=2)
-        units = torch.where(is_ray[:, :, None], units, 0.0)
-        axes = torch.nn.functional.normalize(torch.sum(units, dim=1), dim=1)
-        cosines = torch.where(is_ray, torch.sum(units * axes[:, None], dim=2), 2.0)
-        # A margin for rounding; a tile without rays never matches.
-        half_angles = torch.where(
-            torch.any(is_ray, dim=1),
-            torch.arccos(torch.clamp(torch.amin(cosines, dim=1), -1.0, 1.0)) + 1e-4,
-            -torch.inf,
-        )
+        axes, half_angles = self._cones(padded[tile_pixels])
+        image_axis, image_half_angle = self._cones(directions[None])
         centers = torch.mean(triangles, dim=1)
         radii = torch.amax(
             torch.sqrt(torch.sum((triangles - centers[:, None]) ** 2, dim=2)), dim=1
@@ -306,20 +295,51 @@ class MeshRasterizer:
             torch.clamp(radii / torch.clamp(distances, min=1e-30), max=1.0)
         )
         toward = centers / torch.clamp(distances, min=1e-30)[:, None]
+
+        def meets(
+            faces: torch.Tensor, axes: torch.Tensor, half_angles: torch.Tensor
+        ) -> torch.Tensor:
+            """Return whether the spheres of faces meet cones, (faces, cones)."""
+            angles = torch.arccos(torch.clamp(toward[faces] @ axes.T, -1.0, 1.0))
+            return (angles - spread[faces, None] <= half_angles) | (
+                is_around[faces, None] & torch.isfinite(half_angles)
+            )
+
+        every = torch.arange(len(triangles), device=device)
+        near = every[meets(every, image_axis, image_half_angle)[:, 0]]
         tile_count = rows * columns
         faces_found: list[torch.Tensor] = [empty]
         tiles_found: list[torch.Tensor] = [empty]
         block = max(1, self.chunk_size // tile_count)
-        for start in range(0, len(triangles), block):
-            stop = start + block
-            angles = torch.arccos(torch.clamp(toward[start:stop] @ axes.T, -1.0, 1.0))
-            is_near = (angles - spread[start:stop, None] <= half_angles) | is_around[
-                start:stop, None
-            ]
-            face, tile = torch.nonzero(is_near, as_tuple=True)
-            faces_found.append(face + start)
+        for start in range(0, len(near), block):
+            chosen = near[start : start + block]
+            face, tile = torch.nonzero(meets(chosen, axes, half_angles), as_tuple=True)
+            faces_found.append(chosen[face])
             tiles_found.append(tile)
         return tile_pixels, torch.cat(faces_found), torch.cat(tiles_found)
+
+    @staticmethod
+    def _cones(rays: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        """
+        Return the cones that hold groups of rays, (G, R, 3), NaN where invalid.
+
+        Returns
+        -------
+        tuple[torch.Tensor, torch.Tensor]
+            Axes, (G, 3), and half angles, (G,); -inf for a group without rays.
+        """
+        units = torch.nn.functional.normalize(rays, dim=2)
+        is_ray = torch.isfinite(units).all(dim=2)
+        units = torch.where(is_ray[:, :, None], units, 0.0)
+        axes = torch.nn.functional.normalize(torch.sum(units, dim=1), dim=1)
+        cosines = torch.where(is_ray, torch.sum(units * axes[:, None], dim=2), 2.0)
+        # A margin for rounding.
+        half_angles = torch.where(
+            torch.any(is_ray, dim=1),
+            torch.arccos(torch.clamp(torch.amin(cosines, dim=1), -1.0, 1.0)) + 1e-4,
+            -torch.inf,
+        )
+        return axes, half_angles
 
     @staticmethod
     def _cast_fragments(

@@ -27,9 +27,10 @@ class GlobalLevelingColorAdjuster(ColorAdjuster):
     inside a view's patch the offsets should vary little. The offsets minimize
 
         sum over seam edge ends (d + g_a - g_b)^2
-        + regularization * sum over patch edges (g_a - g_b)^2
+        + regularization * sum over the sides of the faces (g_a - g_b)^2
         + damping * sum g^2,
 
+    in which an edge between two faces of a patch counts once for each of them. It is
     a sparse least squares problem whose normal equations are factorized once per
     weighting and solved for the three channels together. Seam terms take the
     Huber loss, minimized by iteratively reweighted least squares, so the few seam
@@ -104,6 +105,8 @@ class GlobalLevelingColorAdjuster(ColorAdjuster):
         corner_unknowns = corner_unknowns.reshape(-1, 3)
         count = len(unique_keys)
         ends, other_ends, differences = self._seam_ends(mesh, views, labels)
+        if len(ends) == 0:
+            return offsets
         first_seam = np.searchsorted(unique_keys, ends)
         second_seam = np.searchsorted(unique_keys, other_ends)
         first_edge = corner_unknowns.reshape(-1)

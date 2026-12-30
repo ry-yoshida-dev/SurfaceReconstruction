@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-from array_type import BoolArray, Float32Array, Float64Array, NumericArray
+from array_type import BoolArray, Float32Array, Float64Array, Int64Array, NumericArray
 from camera_parameter import CameraModel, SingleCameraParameter
 from rotation import SingleRotation
 
@@ -128,6 +128,48 @@ class TextureView[M: CameraModel, S: SingleRotation]:
             np.asarray(rays.directions, dtype=np.float64).reshape(-1, 3),
             np.asarray(rays.is_valid, dtype=np.bool_).reshape(-1),
         )
+
+    def is_wrapped(
+        self, vertices: Float64Array, faces: Int64Array, pixels: Float64Array
+    ) -> BoolArray:
+        """
+        Return whether the projection of each face wraps around the image.
+
+        A panorama tears the faces behind the camera apart: their corners lie at both
+        ends of the image, and the triangle between them covers what the face does
+        not. The middle of a torn edge projects beyond the ends of the edge.
+
+        Parameters
+        ----------
+        vertices : Float64Array
+            World vertex positions, (V, 3).
+        faces : Int64Array
+            Vertex indices of every triangle, (F, 3).
+        pixels : Float64Array
+            Projections of the vertices by :meth:`to_corner_pixels`, (V, 2).
+
+        Returns
+        -------
+        BoolArray
+            Whether each face wraps around, (F,).
+        """
+        starts = faces
+        ends = np.roll(faces, -1, axis=1)
+        spans = np.abs(pixels[ends] - pixels[starts])
+        # An edge torn by a full circle spans at least half of it.
+        is_wide = spans >= 0.5 * np.array([self.width, self.height])
+        face, side = np.nonzero(np.any(is_wide, axis=2))
+        starts, ends = starts[face, side], ends[face, side]
+        middles, is_valid = self.to_corner_pixels(
+            0.5 * (vertices[starts] + vertices[ends])
+        )
+        shifts = np.abs(middles - 0.5 * (pixels[starts] + pixels[ends]))
+        is_torn = is_valid & np.any(
+            is_wide[face, side] & (shifts >= 0.5 * spans[face, side]), axis=1
+        )
+        is_wrapped = np.zeros(len(faces), dtype=np.bool_)
+        is_wrapped[face[is_torn]] = True
+        return is_wrapped
 
     def to_corner_pixels(self, points: Float64Array) -> tuple[Float64Array, BoolArray]:
         """
