@@ -25,8 +25,9 @@ class CollapseValidator:
 
     Topologically, an edge may collapse when its vertices share no neighbors besides
     the far corners of its faces (the link condition of Dey et al., 1999), when it
-    does not join two boundary vertices across the inside, and when neither vertex
-    lies on an edge where the surface branches. Geometrically, every face that moves
+    does not join two boundary vertices across the inside, when neither vertex lies on
+    an edge where the surface branches, and when it is no edge of a lone triangle or
+    tetrahedron, which would vanish or fold flat. Geometrically, every face that moves
     with the collapse must keep a normal within the given angle of its old one and
     must not degenerate.
 
@@ -82,8 +83,21 @@ class CollapseValidator:
         is_bridge = _all(
             [~edges.is_boundary, is_boundary_vertex[first], is_boundary_vertex[second]]
         )
+        # Neighbors of the vertices. Inside a surface, both ends of an edge have three
+        # only on a tetrahedron; on a boundary edge, both have two only on a triangle.
+        valences = np.bincount(edges.edges.reshape(-1), minlength=vertex_count)
+        smallest = np.where(edges.is_boundary, 2, 3)
+        is_smallest = _all(
+            [
+                np.equal(valences[first], smallest),
+                np.equal(valences[second], smallest),
+                edges.is_boundary
+                | ~(is_boundary_vertex[first] | is_boundary_vertex[second]),
+            ]
+        )
         return _all(
             [
+                ~is_smallest,
                 np.equal(common, edges.face_counts),
                 ~is_bridge,
                 ~is_locked[first],

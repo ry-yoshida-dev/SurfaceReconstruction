@@ -99,8 +99,14 @@ class QuadricDecimator:
         """
         if face_count < 0:
             raise ValueError("Invalid face count: it must be nonnegative.")
-        vertices = mesh.vertices.copy()
-        faces = mesh.faces.copy()
+        if mesh.face_count <= face_count:
+            return mesh.submesh(np.ones(mesh.face_count, dtype=np.bool_))
+        # Quadrics hold squared coordinates, whose rounding would drown the errors far
+        # from the origin.
+        origin = 0.5 * (np.min(mesh.vertices, axis=0) + np.max(mesh.vertices, axis=0))
+        vertices = mesh.vertices - origin
+        is_moved = np.zeros(mesh.vertex_count, dtype=np.bool_)
+        faces = self._proper(mesh.faces)
         count = len(vertices)
         initial_edges = MeshEdges.of(faces, count)
         quadrics = VertexQuadrics.of(
@@ -175,28 +181,34 @@ class QuadricDecimator:
                 colors[kept] = np.where(is_covered[:, None], fitted, averaged)
                 color_quadrics.merge(kept, removed)
             vertices[kept] = positions[taken]
+            is_moved[kept] = True
             quadrics[kept] += quadrics[removed]
             is_changed = np.zeros(count, dtype=np.bool_)
             is_changed[kept] = True
             survivors = np.arange(count, dtype=np.int64)
             survivors[removed] = kept
-            faces = survivors[faces]
-            is_proper = _all(
-                [
-                    np.not_equal(faces[:, 0], faces[:, 1]),
-                    np.not_equal(faces[:, 1], faces[:, 2]),
-                    np.not_equal(faces[:, 2], faces[:, 0]),
-                ]
-            )
-            faces = faces[is_proper]
+            faces = self._proper(survivors[faces])
         result = TriangleMesh(
-            vertices=vertices,
+            vertices=np.where(is_moved[:, None], vertices + origin, mesh.vertices),
             faces=faces,
             vertex_colors=None
             if colors is None
             else np.rint(255.0 * np.clip(colors, 0.0, 1.0)).astype(np.uint8),
         )
         return result.submesh(np.ones(result.face_count, dtype=np.bool_))
+
+    @staticmethod
+    def _proper(faces: Int64Array) -> Int64Array:
+        """Return the faces whose three corners are distinct vertices."""
+        return faces[
+            _all(
+                [
+                    np.not_equal(faces[:, 0], faces[:, 1]),
+                    np.not_equal(faces[:, 1], faces[:, 2]),
+                    np.not_equal(faces[:, 2], faces[:, 0]),
+                ]
+            )
+        ]
 
     def _taken(
         self,

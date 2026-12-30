@@ -142,6 +142,50 @@ def test_plane_keeps_its_boundary_and_colors() -> None:
     assert largest(np.abs(simplified.vertex_colors[:, 0] - expected)) <= 0.6
 
 
+def test_decimation_is_the_same_far_from_the_origin() -> None:
+    mesh = grid(30)
+    x, y = mesh.vertices[:, 0], mesh.vertices[:, 1]
+    vertices = np.stack([x, y, 0.05 * np.sin(6.0 * x) * np.cos(5.0 * y)], axis=1)
+    colors = np.where(x[:, None] > 0.5, 255, 0) * np.ones((1, 3), dtype=np.int64)
+    shift = np.array([5e5, 4e6, 100.0])
+    near, far = (
+        QuadricDecimator().decimate(
+            TriangleMesh(vertices + offset, mesh.faces, colors.astype(np.uint8)), 200
+        )
+        for offset in (np.zeros(3), shift)
+    )
+    np.testing.assert_array_equal(far.faces, near.faces)
+    np.testing.assert_allclose(far.vertices - shift, near.vertices, atol=1e-6)
+
+
+def test_lone_triangles_and_tetrahedra_stay() -> None:
+    triangle = np.array([[0, 1, 2]])
+    tetrahedron = np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])
+    vertices = np.concatenate([np.eye(3), np.zeros((1, 3))])
+    for faces in (triangle, tetrahedron):
+        simplified = QuadricDecimator().decimate(TriangleMesh(vertices, faces), 0)
+        assert simplified.face_count == len(faces)
+    # Larger meshes stop there: a closed one stays closed, an open one open.
+    samples = sphere(3000, 1.0, np.zeros(3), seed=1)
+    closed = SurfaceExtractor().extract(
+        ScreenedPoisson(PoissonParameters(max_depth=5)).reconstruct(samples)
+    )
+    smallest = QuadricDecimator().decimate(closed, 0)
+    assert is_closed_oriented_manifold(smallest)
+    assert euler_characteristic(smallest) == 2
+    assert QuadricDecimator().decimate(grid(6), 0).face_count > 0
+
+
+def test_faces_with_repeated_corners_do_not_block_collapses() -> None:
+    mesh = grid(10)
+    edges = MeshEdges.of(mesh.faces, mesh.vertex_count).edges
+    degenerate = np.concatenate([edges, edges[:, 1:]], axis=1)
+    dirty = TriangleMesh(mesh.vertices, np.concatenate([mesh.faces, degenerate]))
+    simplified = QuadricDecimator().decimate(dirty, 20)
+    assert simplified.face_count <= 20
+    assert simplified.surface_area == pytest.approx(1.0)
+
+
 def test_color_boundary_survives_decimation() -> None:
     mesh = grid(40)
     is_right = mesh.vertices[:, 0] > 0.5 + 1e-9
