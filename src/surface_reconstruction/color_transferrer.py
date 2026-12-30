@@ -75,15 +75,16 @@ class ColorTransferrer:
         )
         distances = np.asarray(distances, dtype=np.float64)
         nearest = np.asarray(nearest, dtype=np.int64)
-        width = self.width_ratio * distances[:, :1]
+        closest = distances[:, :1]
         # A vertex on a sample takes that sample's color.
-        scaled = np.divide(
+        ratios = np.divide(
             distances,
-            width,
-            out=np.where(distances > 0.0, np.inf, 0.0),
-            where=width > 0.0,
+            closest,
+            out=np.where(distances > 0.0, np.inf, 1.0),
+            where=closest > 0.0,
         )
-        weights = np.exp(-0.5 * np.minimum(scaled, 64.0) ** 2)
+        # Relative to the nearest sample's weight, which thus never underflows.
+        weights = np.exp(-0.5 * (ratios**2 - 1.0) / self.width_ratio**2)
         weights /= np.sum(weights, axis=1, keepdims=True)
         mixed = np.sum(
             weights[:, :, None] * np.asarray(colors, dtype=np.float64)[nearest], axis=1

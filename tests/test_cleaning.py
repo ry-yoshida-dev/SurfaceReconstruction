@@ -99,6 +99,19 @@ def test_color_transfer() -> None:
         _ = ColorTransferrer().transfer(mesh, points, colors[:1])
 
 
+def test_narrow_color_transfer_takes_the_nearest_color() -> None:
+    mesh = grid(2, 0.0)
+    points = np.array([[0.1, 0.1, 0.3], [0.9, 0.9, 0.3]])
+    colors = np.array([[200, 0, 0], [0, 0, 200]], dtype=np.uint8)
+    colored = ColorTransferrer(neighbor_count=2, width_ratio=0.01).transfer(
+        mesh, points, colors
+    )
+    assert colored.vertex_colors is not None
+    np.testing.assert_array_equal(
+        colored.vertex_colors[[0, 8]], [[200, 0, 0], [0, 0, 200]]
+    )
+
+
 def test_trimmer_spaces_duplicated_samples() -> None:
     mesh = grid(10, 0.01)
     axis = np.linspace(0.0, 1.0, 21)
