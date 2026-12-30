@@ -121,7 +121,8 @@ def test_sphere_stays_closed_and_round() -> None:
 
 def test_plane_keeps_its_boundary_and_colors() -> None:
     mesh = grid(20)
-    colors = np.rint(255.0 * mesh.vertices[:, :1] * np.ones((1, 3))).astype(np.uint8)
+    # The ramp rises by 12 per cell, so 8 bits hold it exactly.
+    colors = np.rint(240.0 * mesh.vertices[:, :1] * np.ones((1, 3))).astype(np.uint8)
     colored = TriangleMesh(mesh.vertices, mesh.faces, colors)
     simplified = QuadricDecimator().decimate(colored, 50)
     assert simplified.face_count <= 50
@@ -138,8 +139,8 @@ def test_plane_keeps_its_boundary_and_colors() -> None:
     assert largest(np.abs(distance)) < 1e-9
     assert simplified.vertex_colors is not None
     # Color quadrics reproduce a linear ramp exactly, up to rounding to 8 bits.
-    expected = 255.0 * simplified.vertices[:, 0]
-    assert largest(np.abs(simplified.vertex_colors[:, 0] - expected)) <= 0.6
+    expected = 240.0 * simplified.vertices[:, 0]
+    assert largest(np.abs(simplified.vertex_colors[:, 0] - expected)) <= 0.5 + 1e-6
 
 
 def test_decimation_is_the_same_far_from_the_origin() -> None:
