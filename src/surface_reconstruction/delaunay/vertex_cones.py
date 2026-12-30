@@ -7,7 +7,7 @@ import torch
 from .tetrahedralization import Tetrahedralization
 from .walk_geometry import WalkGeometry
 
-_CHUNK = 2**18
+_CHUNK = 2**16
 
 
 @dataclass(frozen=True, eq=False)

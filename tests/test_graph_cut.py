@@ -25,6 +25,7 @@ from surface_reconstruction.delaunay.ray_walkers import (
 from surface_reconstruction.delaunay.tetrahedralization import OUTWARD_FACETS
 from surface_reconstruction.delaunay.vertex_cones import VertexCones
 from surface_reconstruction.delaunay.walk_geometry import WalkGeometry
+from surface_reconstruction.mesh import FaceSheets, MeshEdges
 
 from .surfaces import (
     average,
@@ -137,6 +138,73 @@ def test_room_seen_from_inside_faces_the_cameras() -> None:
         > 0.99
     )
     assert mesh.surface_area == pytest.approx(40.0, rel=0.03)
+
+
+def test_surfaces_that_touch_themselves_are_cut_apart() -> None:
+    samples = seen_sphere(6000, 0.03, seed=0)
+    colored = OrientedPoints(
+        samples.points,
+        samples.normals,
+        colors=np.full((len(samples), 3), 90, dtype=np.uint8),
+        visibility=samples.visibility,
+    )
+    # Without the quality term, noise leaves many inside regions that touch.
+    shared, separated = (
+        DelaunayGraphCut(
+            GraphCutParameters(
+                device=Device.CPU,
+                quality_weight=0.0,
+                sigma_factor=2.0,
+                is_split_at_pinches=is_split,
+            )
+        ).reconstruct(colored)
+        for is_split in (False, True)
+    )
+    edges = MeshEdges.of(shared.faces, shared.vertex_count)
+    assert np.count_nonzero(edges.is_branching) > 10
+    assert is_closed_oriented_manifold(separated)
+    # Some edges needed a midpoint, which splits two faces in two.
+    assert separated.face_count > shared.face_count
+    assert separated.surface_area == pytest.approx(shared.surface_area, rel=1e-12)
+    assert np.all(
+        np.isin(np.unique(shared.vertices[:, 0]), np.unique(separated.vertices[:, 0]))
+    )
+    assert separated.vertex_colors is not None
+    np.testing.assert_array_equal(separated.vertex_colors, 90)
+
+
+def test_sheets_along_an_edge_get_their_own_vertices() -> None:
+    # Two tetrahedra that share the edge from vertex 0 to vertex 1.
+    vertices = np.array(
+        [
+            [0.0, 0.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [1.0, -1.0, 0.0],
+            [1.0, 1.0, 0.0],
+            [-1.0, 1.0, 0.0],
+            [-1.0, -1.0, 0.0],
+        ]
+    )
+    solids = ((0, 1, 2, 3), (0, 1, 4, 5))
+    rows = [
+        [solid[corner] for corner in corners]
+        for solid in solids
+        for corners in ((0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3))
+    ]
+    faces = np.array(rows, dtype=np.int64)
+    partners = np.full((8, 3), -1, dtype=np.int64)
+    for first in (0, 4):
+        sides = {
+            (rows[index][k], rows[index][(k + 1) % 3]): 3 * index + k
+            for index in range(first, first + 4)
+            for k in range(3)
+        }
+        for (start, end), side in sides.items():
+            partners[side // 3, side % 3] = sides[end, start]
+    mesh = FaceSheets(faces, partners).separate(vertices)
+    assert mesh.vertex_count == 8 and mesh.face_count == 8
+    assert is_closed_oriented_manifold(mesh)
+    np.testing.assert_array_equal(mesh.vertices[mesh.faces], vertices[faces])
 
 
 def test_far_scenes_and_precisions_agree() -> None:

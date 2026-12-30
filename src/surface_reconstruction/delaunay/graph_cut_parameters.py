@@ -48,6 +48,11 @@ class GraphCutParameters:
         the scene.
     kernel_backend : KernelBackend, default KernelBackend.AUTO
         Implementation of the ray walks.
+    is_split_at_pinches : bool, default True
+        Whether to cut the surface apart where it touches itself in an edge or a
+        vertex, by repeating the points there for each sheet, so that the mesh is a
+        manifold; False shares them, and leaves edges with four faces or more. The
+        surface covers the same positions either way.
 
     Raises
     ------
@@ -65,6 +70,7 @@ class GraphCutParameters:
     device: Device = Device.AUTO
     precision: Precision = Precision.SINGLE
     kernel_backend: KernelBackend = KernelBackend.AUTO
+    is_split_at_pinches: bool = True
 
     def __post_init__(self) -> None:
         """Validate the settings."""

@@ -14,10 +14,11 @@ from ..mesh.triangle_mesh import TriangleMesh
 from ..oriented_points import OrientedPoints
 from ..unit_cube import UnitCube
 from .graph_cut_parameters import GraphCutParameters
+from .inside_boundary import InsideBoundary
 from .lines_of_sight import LinesOfSight
 from .ray_walker import RayWalker
 from .ray_walkers import MetalRayWalker, TensorRayWalker
-from .tetrahedralization import OUTWARD_FACETS, Tetrahedralization
+from .tetrahedralization import Tetrahedralization
 from .vertex_cones import VertexCones
 from .visibility_capacities import VisibilityCapacities
 from .walk_geometry import WalkGeometry
@@ -41,6 +42,8 @@ class DelaunayGraphCut:
     it, so the cut prefers facets that lie on the surface rather than across thin
     tetrahedra. Of the minimum cuts, the one with the fewest outside cells is taken,
     and the surface is the facets between inside and outside cells, facing outside.
+    Where inside regions touch in an edge or a vertex only, it is cut apart, so the
+    mesh is a manifold.
 
     Parameters
     ----------
@@ -71,7 +74,9 @@ class DelaunayGraphCut:
         Returns
         -------
         TriangleMesh
-            Mesh of the points that the surface passes through, with their colors.
+            Mesh of the points that the surface passes through, with their colors. A
+            point where the surface touches itself is repeated for each sheet, unless
+            the parameters say otherwise.
 
         Raises
         ------
@@ -162,11 +167,8 @@ class DelaunayGraphCut:
             ),
             np.concatenate([inside, inside_beyond_hull[hull_tetrahedra, hull_facets]]),
         )
-        across_outside = np.zeros((count, 4), dtype=np.bool_)
-        across_outside[tetrahedron, facet] = is_outside[neighbors[tetrahedron, facet]]
-        across_outside[hull_tetrahedra, hull_facets] = is_outside[infinite]
-        return self._surface(
-            samples, tetrahedralization, is_outside[:count], across_outside
+        return InsideBoundary(tetrahedralization, is_outside).mesh(
+            samples.points, samples.colors, parameters.is_split_at_pinches
         )
 
     @staticmethod
@@ -291,46 +293,3 @@ class DelaunayGraphCut:
             1.0,
         )
         return 1.0 - np.minimum(cosines, across)
-
-    def _surface(
-        self,
-        samples: OrientedPoints,
-        tetrahedralization: Tetrahedralization,
-        is_outside: np.ndarray,
-        across_outside: np.ndarray,
-    ) -> TriangleMesh:
-        """
-        Return the facets between inside and outside cells, facing outside.
-
-        Parameters
-        ----------
-        samples : OrientedPoints
-            The points, for positions and colors.
-        tetrahedralization : Tetrahedralization
-            Their tetrahedralization.
-        is_outside : np.ndarray
-            Whether each tetrahedron is outside, (T,).
-        across_outside : np.ndarray
-            Whether the cell across each facet is outside, (T, 4).
-
-        Returns
-        -------
-        TriangleMesh
-            The surface, with the points it passes through.
-        """
-        tetrahedra = tetrahedralization.tetrahedra
-        # Inside tetrahedra face out; outside ones face in, which happens only
-        # towards infinite cells, as interior facets are taken from the inside.
-        is_hull = tetrahedralization.neighbors < 0
-        is_facing_out = ~is_outside[:, None] & across_outside
-        is_facing_in = is_outside[:, None] & ~across_outside & is_hull
-        tetrahedron, facet = np.nonzero(is_facing_out)
-        outward = tetrahedra[tetrahedron[:, None], OUTWARD_FACETS[facet]]
-        tetrahedron, facet = np.nonzero(is_facing_in)
-        inward = tetrahedra[tetrahedron[:, None], OUTWARD_FACETS[facet][:, ::-1]]
-        mesh = TriangleMesh(
-            vertices=samples.points,
-            faces=np.concatenate([outward, inward]),
-            vertex_colors=samples.colors,
-        )
-        return mesh.submesh(np.ones(mesh.face_count, dtype=np.bool_))
