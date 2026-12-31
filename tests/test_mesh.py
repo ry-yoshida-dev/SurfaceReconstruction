@@ -77,7 +77,7 @@ def test_components() -> None:
         np.concatenate([first.vertices, second.vertices]),
         np.concatenate([first.faces, second.faces + 4]),
     )
-    components = MeshComponents.of(merged)
+    components = MeshComponents.from_mesh(merged)
     assert components.count == 2
     np.testing.assert_array_equal(np.sort(components.face_counts()), [2, 4])
     assert float(np.sum(components.areas(merged))) == pytest.approx(merged.surface_area)

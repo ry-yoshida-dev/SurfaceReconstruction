@@ -52,7 +52,7 @@ class ViewCandidates:
             raise ValueError("Invalid candidates: an index is out of range.")
 
     @classmethod
-    def of(
+    def from_faces(
         cls,
         faces: Int64Array,
         views: Int64Array,

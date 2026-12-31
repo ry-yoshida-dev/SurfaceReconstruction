@@ -108,7 +108,7 @@ class QuadricDecimator:
         is_moved = np.zeros(mesh.vertex_count, dtype=np.bool_)
         faces = self._proper(mesh.faces)
         count = len(vertices)
-        initial_edges = MeshEdges.of(faces, count)
+        initial_edges = MeshEdges.from_faces(faces, count)
         quadrics = VertexQuadrics.from_faces(
             vertices, faces, initial_edges, self.boundary_weight
         ).matrices
@@ -131,7 +131,7 @@ class QuadricDecimator:
         priced_errors = np.zeros(0, dtype=np.float64)
         is_changed = np.ones(count, dtype=np.bool_)
         while len(faces) > face_count:
-            edges = MeshEdges.of(faces, count)
+            edges = MeshEdges.from_faces(faces, count)
             first, second = edges.edges[:, 0], edges.edges[:, 1]
             keys = first * count + second
             slots = np.minimum(
@@ -225,7 +225,7 @@ class QuadricDecimator:
         leaves the candidates, and the selection is repeated around it.
         """
         count = len(vertices)
-        vertex_faces = VertexFaces.of(faces, count)
+        vertex_faces = VertexFaces.from_faces(faces, count)
         is_checked = np.zeros(edges.edge_count, dtype=np.bool_)
         while True:
             taken = np.flatnonzero(

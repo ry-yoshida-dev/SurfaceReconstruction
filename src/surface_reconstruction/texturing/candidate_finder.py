@@ -121,7 +121,7 @@ class CandidateFinder:
         is_kept = np.logical_or(
             cosines >= self.preferred_cosine, best[faces] < self.preferred_cosine
         )
-        return ViewCandidates.of(
+        return ViewCandidates.from_faces(
             faces[is_kept],
             np.concatenate([empty, *found_views])[is_kept],
             np.concatenate([no_values, *found_scores])[is_kept],

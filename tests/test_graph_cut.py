@@ -160,7 +160,7 @@ def test_surfaces_that_touch_themselves_are_cut_apart() -> None:
         ).reconstruct(colored)
         for is_split in (False, True)
     )
-    edges = MeshEdges.of(shared.faces, shared.vertex_count)
+    edges = MeshEdges.from_faces(shared.faces, shared.vertex_count)
     assert np.count_nonzero(edges.is_branching) > 10
     assert is_closed_oriented_manifold(separated)
     # Some edges needed a midpoint, which splits two faces in two.

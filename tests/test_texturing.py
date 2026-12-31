@@ -251,7 +251,7 @@ def test_data_terms_prefer_close_views() -> None:
 
 def test_face_adjacency() -> None:
     tetrahedron = np.array([[0, 2, 1], [0, 1, 3], [1, 2, 3], [0, 3, 2]])
-    pairs = FaceAdjacency.of(tetrahedron, 4).pairs
+    pairs = FaceAdjacency.from_faces(tetrahedron, 4).pairs
     assert len(pairs) == 6
     np.testing.assert_array_equal(
         np.unique(pairs, axis=0), [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]
@@ -261,7 +261,7 @@ def test_face_adjacency() -> None:
 def test_view_selection_trades_seams_for_quality() -> None:
     mesh, views = textured_sphere()
     candidates = CPU_FINDER.find(mesh, views)
-    adjacency = FaceAdjacency.of(mesh.faces, mesh.vertex_count)
+    adjacency = FaceAdjacency.from_faces(mesh.faces, mesh.vertex_count)
     labels = {
         method: method.build().label(candidates, adjacency) for method in ViewSelection
     }
@@ -299,7 +299,7 @@ def test_global_leveling_matches_views_across_seams() -> None:
     gains = [0.75, 1.2, 0.9, 1.1, 0.8, 1.25, 1.0, 0.85]
     views = photographs(mesh, 8, gains)
     candidates = CPU_FINDER.find(mesh, views)
-    adjacency = FaceAdjacency.of(mesh.faces, mesh.vertex_count)
+    adjacency = FaceAdjacency.from_faces(mesh.faces, mesh.vertex_count)
     labels = ViewSelection.ALPHA_EXPANSION.build().label(candidates, adjacency)
     adjuster = GlobalLevelingColorAdjuster()
     ends, other_ends, gaps = adjuster._seam_ends(mesh, views, labels)  # pyright: ignore[reportPrivateUsage]
@@ -460,6 +460,10 @@ def test_sampler_reads_pixel_centers_exactly() -> None:
 
 def test_candidates_validation() -> None:
     with pytest.raises(ValueError, match="scores"):
-        _ = ViewCandidates.of(np.array([0]), np.array([0]), np.array([-1.0]), 1, 1)
+        _ = ViewCandidates.from_faces(
+            np.array([0]), np.array([0]), np.array([-1.0]), 1, 1
+        )
     with pytest.raises(ValueError, match="out of range"):
-        _ = ViewCandidates.of(np.array([2]), np.array([0]), np.array([1.0]), 1, 1)
+        _ = ViewCandidates.from_faces(
+            np.array([2]), np.array([0]), np.array([1.0]), 1, 1
+        )

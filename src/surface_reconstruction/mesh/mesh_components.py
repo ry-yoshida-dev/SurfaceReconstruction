@@ -27,7 +27,7 @@ class MeshComponents:
     count: int
 
     @classmethod
-    def of(cls, mesh: TriangleMesh) -> MeshComponents:
+    def from_mesh(cls, mesh: TriangleMesh) -> MeshComponents:
         """
         Label the connected components of a mesh.
 

@@ -25,7 +25,7 @@ class FaceAdjacency:
     pairs: Int64Array
 
     @classmethod
-    def of(cls, faces: Int64Array, vertex_count: int) -> FaceAdjacency:
+    def from_faces(cls, faces: Int64Array, vertex_count: int) -> FaceAdjacency:
         """
         Pair the faces around every edge.
 
@@ -41,7 +41,7 @@ class FaceAdjacency:
         FaceAdjacency
             The pairs.
         """
-        edges = MeshEdges.of(faces, vertex_count)
+        edges = MeshEdges.from_faces(faces, vertex_count)
         sides = edges.side_edges(faces, vertex_count).reshape(-1)
         owners = np.repeat(np.arange(len(faces), dtype=np.int64), 3)
         order = np.lexsort((owners, sides))

@@ -30,7 +30,7 @@ class VertexFaces:
     corners: Int64Array
 
     @classmethod
-    def of(cls, faces: Int64Array, vertex_count: int) -> VertexFaces:
+    def from_faces(cls, faces: Int64Array, vertex_count: int) -> VertexFaces:
         """
         Group the corners of faces by vertex.
 

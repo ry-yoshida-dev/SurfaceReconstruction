@@ -50,7 +50,7 @@ class ComponentFilter:
         TriangleMesh
             The kept components.
         """
-        components = MeshComponents.of(mesh)
+        components = MeshComponents.from_mesh(mesh)
         if components.count == 0:
             return mesh
         areas = components.areas(mesh)

@@ -51,7 +51,7 @@ def test_settings_validation() -> None:
 
 def test_edges_and_incidences() -> None:
     mesh = grid(3)
-    edges = MeshEdges.of(mesh.faces, mesh.vertex_count)
+    edges = MeshEdges.from_faces(mesh.faces, mesh.vertex_count)
     # A 3 x 3 grid has 24 edges, 12 of them on the boundary.
     assert edges.edge_count == 33 and int(np.sum(edges.is_boundary)) == 12
     sides = edges.side_edges(mesh.faces, mesh.vertex_count)
@@ -59,7 +59,7 @@ def test_edges_and_incidences() -> None:
         np.sort(edges.edges[sides], axis=2),
         np.sort(mesh.faces[:, [[0, 1], [1, 2], [2, 0]]], axis=2),
     )
-    incidences = VertexFaces.of(mesh.faces, mesh.vertex_count)
+    incidences = VertexFaces.from_faces(mesh.faces, mesh.vertex_count)
     queries, slots = incidences.around(np.arange(mesh.vertex_count))
     np.testing.assert_array_equal(
         mesh.faces[incidences.faces[slots], incidences.corners[slots]], queries
@@ -86,7 +86,7 @@ def test_placement_minimizes_the_quadric() -> None:
 
 def test_independent_collapses_do_not_touch() -> None:
     mesh = grid(10)
-    edges = MeshEdges.of(mesh.faces, mesh.vertex_count)
+    edges = MeshEdges.from_faces(mesh.faces, mesh.vertex_count)
     ranks = np.random.default_rng(0).permutation(edges.edge_count).astype(np.int64)
     taken = IndependentCollapseSelector().select(edges.edges, ranks, mesh.vertex_count)
     assert np.any(taken)
@@ -128,7 +128,7 @@ def test_plane_keeps_its_boundary_and_colors() -> None:
     assert simplified.face_count <= 50
     assert simplified.surface_area == pytest.approx(1.0)
     assert largest(np.abs(simplified.vertices[:, 2])) < 1e-12
-    edges = MeshEdges.of(simplified.faces, simplified.vertex_count)
+    edges = MeshEdges.from_faces(simplified.faces, simplified.vertex_count)
     boundary = simplified.vertices[edges.edges[edges.is_boundary].ravel()]
     distance = np.min(
         np.stack(
@@ -179,7 +179,7 @@ def test_lone_triangles_and_tetrahedra_stay() -> None:
 
 def test_faces_with_repeated_corners_do_not_block_collapses() -> None:
     mesh = grid(10)
-    edges = MeshEdges.of(mesh.faces, mesh.vertex_count).edges
+    edges = MeshEdges.from_faces(mesh.faces, mesh.vertex_count).edges
     degenerate = np.concatenate([edges, edges[:, 1:]], axis=1)
     dirty = TriangleMesh(mesh.vertices, np.concatenate([mesh.faces, degenerate]))
     simplified = QuadricDecimator().decimate(dirty, 20)

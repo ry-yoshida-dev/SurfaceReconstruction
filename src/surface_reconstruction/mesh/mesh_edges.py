@@ -34,7 +34,7 @@ class MeshEdges:
     face_counts: Int64Array
 
     @classmethod
-    def of(cls, faces: Int64Array, vertex_count: int) -> MeshEdges:
+    def from_faces(cls, faces: Int64Array, vertex_count: int) -> MeshEdges:
         """
         Find the edges of faces.
 

@@ -143,7 +143,7 @@ class TriangleMesh:
         FaceAdjacency
             Adjacency of the faces.
         """
-        return FaceAdjacency.of(self.faces, self.vertex_count)
+        return FaceAdjacency.from_faces(self.faces, self.vertex_count)
 
     @cached_property
     def vertex_normals(self) -> Float64Array:
