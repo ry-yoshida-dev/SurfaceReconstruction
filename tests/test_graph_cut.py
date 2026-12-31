@@ -324,8 +324,10 @@ def test_metal_walker_matches_the_tensor_walker() -> None:
     visibility = samples.visibility
     assert visibility is not None
     tetrahedralization = Tetrahedralization.build(samples.points)
-    geometry = WalkGeometry.of(tetrahedralization, torch.device("mps"), torch.float32)
-    cones = VertexCones.of(tetrahedralization, geometry)
+    geometry = WalkGeometry.from_tetrahedralization(
+        tetrahedralization, torch.device("mps"), torch.float32
+    )
+    cones = VertexCones.from_tetrahedralization(tetrahedralization, geometry)
     points = visibility.point_indices()
     directions = torch.tensor(
         visibility.camera_centers[visibility.view_indices] - samples.points[points],

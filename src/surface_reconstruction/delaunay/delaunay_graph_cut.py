@@ -105,9 +105,11 @@ class DelaunayGraphCut:
                 -parameters.jitter, parameters.jitter, size=points.shape
             )
         tetrahedralization = Tetrahedralization.build(points)
-        geometry = WalkGeometry.of(tetrahedralization, device, dtype)
-        cones = VertexCones.of(tetrahedralization, geometry)
-        rays = LinesOfSight.of(
+        geometry = WalkGeometry.from_tetrahedralization(
+            tetrahedralization, device, dtype
+        )
+        cones = VertexCones.from_tetrahedralization(tetrahedralization, geometry)
+        rays = LinesOfSight.from_visibility(
             tetrahedralization,
             cube.to_unit(visibility.camera_centers),
             visibility,

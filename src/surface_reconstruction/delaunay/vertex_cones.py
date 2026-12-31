@@ -38,7 +38,7 @@ class VertexCones:
     corners: torch.Tensor
 
     @classmethod
-    def of(
+    def from_tetrahedralization(
         cls, tetrahedralization: Tetrahedralization, geometry: WalkGeometry
     ) -> VertexCones:
         """

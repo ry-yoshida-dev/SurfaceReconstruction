@@ -33,7 +33,7 @@ class WalkGeometry:
     mirrors: torch.Tensor
 
     @classmethod
-    def of(
+    def from_tetrahedralization(
         cls,
         tetrahedralization: Tetrahedralization,
         device: torch.device,

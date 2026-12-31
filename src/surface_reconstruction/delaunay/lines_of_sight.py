@@ -32,7 +32,7 @@ class LinesOfSight:
     spacings: Float64Array
 
     @classmethod
-    def of(
+    def from_visibility(
         cls,
         tetrahedralization: Tetrahedralization,
         camera_centers: Float64Array,

@@ -39,7 +39,7 @@ class ColorQuadrics:
     areas: Float64Array
 
     @classmethod
-    def of(
+    def from_colors(
         cls, vertices: Float64Array, faces: Int64Array, colors: Float64Array
     ) -> ColorQuadrics:
         """

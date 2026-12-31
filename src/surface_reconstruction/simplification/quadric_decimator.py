@@ -109,7 +109,7 @@ class QuadricDecimator:
         faces = self._proper(mesh.faces)
         count = len(vertices)
         initial_edges = MeshEdges.of(faces, count)
-        quadrics = VertexQuadrics.of(
+        quadrics = VertexQuadrics.from_faces(
             vertices, faces, initial_edges, self.boundary_weight
         ).matrices
         colors: Float64Array | None = None
@@ -117,7 +117,7 @@ class QuadricDecimator:
         color_scale = 0.0
         if mesh.vertex_colors is not None:
             colors = mesh.vertex_colors.astype(np.float64) / 255.0
-            color_quadrics = ColorQuadrics.of(vertices, faces, colors)
+            color_quadrics = ColorQuadrics.from_colors(vertices, faces, colors)
             spans = (
                 vertices[initial_edges.edges[:, 1]]
                 - vertices[initial_edges.edges[:, 0]]

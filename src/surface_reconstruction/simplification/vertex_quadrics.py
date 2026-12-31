@@ -39,7 +39,7 @@ class VertexQuadrics:
     matrices: Float64Array
 
     @classmethod
-    def of(
+    def from_faces(
         cls,
         vertices: Float64Array,
         faces: Int64Array,
