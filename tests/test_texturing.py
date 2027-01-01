@@ -601,3 +601,24 @@ def test_candidates_need_one_view_and_score_per_face() -> None:
     for faces, views in (([-1], [0]), ([0], [-1]), ([0], [1]), ([1], [0])):
         with pytest.raises(ValueError, match="out of range"):
             _ = ViewCandidates(np.array(faces), np.array(views), np.ones(1), 1, 1)
+
+
+def test_coverage_does_not_depend_on_the_unit_of_length() -> None:
+    scale = 1e-3
+    camera = look_at(np.array([0.0, 0.0, 2.0 * scale]), np.zeros(3), 320, 240, 300.0)
+    view = TextureView(image=np.zeros((240, 320, 3), np.uint8), camera=camera)
+    mesh = square(scale, 0.0)
+    raster = MeshRasterizer(device=Device.CPU).rasterize(
+        view, mesh.vertices, mesh.faces
+    )
+    faces = raster.face_index.numpy()
+    assert np.count_nonzero(faces >= 0) == 150 * 150
+    assert float(raster.depth[120, 160]) == pytest.approx(2.0 * scale, rel=1e-4)
+
+
+def test_views_keep_their_own_copy_of_the_image() -> None:
+    image = np.zeros((6, 8, 3), np.uint8)
+    view = TextureView(image=image, camera=overhead_view(8, 6).camera)
+    image[:] = 255
+    assert not np.any(view.image)
+    assert not view.image.flags.writeable
