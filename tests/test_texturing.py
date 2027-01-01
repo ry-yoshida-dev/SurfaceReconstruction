@@ -7,6 +7,7 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from array_type import NumericArray
 from camera_parameter import (
     EquirectangularCameraModel,
     PixelOrigin,
@@ -19,6 +20,7 @@ from surface_reconstruction import (
     ColorAdjustment,
     Device,
     FaceAdjacency,
+    GradientOperator,
     MeshTexturer,
     PoissonParameters,
     RectanglePacking,
@@ -467,3 +469,135 @@ def test_candidates_validation() -> None:
         _ = ViewCandidates.from_faces(
             np.array([2]), np.array([0]), np.array([1.0]), 1, 1
         )
+
+
+@pytest.mark.parametrize("operator", list(GradientOperator))
+@pytest.mark.parametrize(
+    ("image", "gain"),
+    [
+        (np.repeat(np.arange(240, dtype=np.uint8), 320).reshape(240, 320), 1.0),
+        (np.repeat(np.arange(240) / 255.0, 320).reshape(240, 320), 1.0),
+        (
+            np.repeat(np.arange(240, dtype=np.uint8), 320).reshape(240, 320, 1)
+            * np.array([1, 0, 0], dtype=np.uint8),
+            0.25,
+        ),
+    ],
+    ids=["bytes", "floats", "red"],
+)
+def test_gradients_are_summed_over_the_pixels_of_a_face(
+    operator: GradientOperator, image: NumericArray, gain: float
+) -> None:
+    view = TextureView(image=image, camera=overhead_view().camera)
+    finder = CandidateFinder(
+        gradient_operator=operator,
+        luminance_weights=(0.5, 1.0, 0.5),
+        rasterizer=MeshRasterizer(device=Device.CPU),
+    )
+    scores = finder.find(square(1.0, 0.0), [view]).scores
+    # The brightness grows by one level per row over the 150 x 150 pixels.
+    assert float(np.sum(scores)) == pytest.approx(gain * 150 * 150 / 255.0, rel=1e-4)
+
+
+def test_projected_areas_are_measured_in_pixels() -> None:
+    finder = CandidateFinder(
+        data_term=DataTerm.PROJECTED_AREA,
+        rasterizer=MeshRasterizer(device=Device.CPU),
+    )
+    scores = finder.find(square(1.0, 0.0), [overhead_view()]).scores
+    np.testing.assert_allclose(scores, [11_250.0, 11_250.0])
+
+
+@pytest.mark.parametrize(("border", "count"), [(2, 0), (1, 2), (0, 2)])
+def test_faces_near_the_image_border_need_a_narrow_border(
+    border: int, count: int
+) -> None:
+    # The corners project 1.5 pixels inside the upper and lower image borders.
+    mesh = square(1.58, 0.0)
+    finder = CandidateFinder(
+        border=border, rasterizer=MeshRasterizer(device=Device.CPU)
+    )
+    assert len(finder.find(mesh, [overhead_view()]).faces) == count
+
+
+def test_sampler_interpolates_up_to_the_image_borders() -> None:
+    rows = np.repeat(np.arange(5.0), 4).reshape(5, 4)
+    columns = np.tile(np.arange(4.0), 5).reshape(5, 4)
+    sampler = ImageSampler((2.0 * rows + columns) / 20.0)
+    positions = np.array([[1.25, 4.0], [3.25, 3.9], [2.0, 0.75], [9.0, 9.0]])
+    x = np.clip(positions[:, 0], 0.5, 3.5) - 0.5
+    y = np.clip(positions[:, 1], 0.5, 4.5) - 0.5
+    expected = np.repeat(((2.0 * y + x) / 20.0)[:, None], 3, axis=1)
+    np.testing.assert_allclose(sampler.sample(positions), expected, rtol=1e-6)
+
+
+def test_views_take_images_of_the_camera() -> None:
+    camera = overhead_view(8, 6).camera
+    view = TextureView(image=np.full((6, 8), 51, np.uint8), camera=camera)
+    assert (view.height, view.width) == (6, 8)
+    np.testing.assert_allclose(view.colors(), np.full((6, 8, 3), 0.2), rtol=1e-6)
+    color = np.random.default_rng(0).uniform(size=(6, 8, 3))
+    colored = TextureView(image=color, camera=camera)
+    np.testing.assert_allclose(colored.colors(), color, rtol=1e-6)
+    for image in (
+        np.zeros((6, 8, 4), np.uint8),
+        np.zeros((8, 6), np.uint8),
+        np.full((6, 8), 1.01),
+        np.full((6, 8), -0.01),
+        np.full((6, 8), np.nan),
+        np.zeros((6, 8), np.uint16),
+    ):
+        with pytest.raises(ValueError, match="Invalid image"):
+            _ = TextureView(image=image, camera=camera)
+
+
+def test_leveling_splits_the_difference_of_two_views() -> None:
+    camera = overhead_view().camera
+    views = [
+        TextureView(image=np.full((240, 320, 3), level, np.uint8), camera=camera)
+        for level in (100, 140)
+    ]
+    offsets = GlobalLevelingColorAdjuster().adjust(
+        square(0.5, 0.0), views, np.array([0, 1])
+    )
+    np.testing.assert_allclose(offsets[:1], 20.0 / 255.0, rtol=0.01)
+    np.testing.assert_allclose(offsets[1:], -20.0 / 255.0, rtol=0.01)
+
+
+def test_charts_that_do_not_fit_one_page_go_on_further_pages() -> None:
+    corners = square(0.3, 0.0)
+    shifts = ((-0.3, -0.2), (0.3, -0.2), (-0.3, 0.2), (0.3, 0.2))
+    mesh = TriangleMesh(
+        np.concatenate([corners.vertices + [x, y, 0.0] for x, y in shifts]),
+        np.concatenate([corners.faces + 4 * index for index in range(4)]),
+    )
+    image = np.full((240, 320, 3), 255, np.uint8)
+    image[:, :160] = (255, 0, 0)
+    view = TextureView(image=image, camera=overhead_view().camera)
+    textured = MeshTexturer(
+        candidate_finder=CPU_FINDER, atlas_builder=TextureAtlasBuilder(page_size=64)
+    ).texture(mesh, [view])
+    assert len(textured.pages) == 4
+    assert all(max(page.shape) <= 64 for page in textured.pages)
+    is_left = np.repeat([x < 0.0 for x, _ in shifts], 2)
+    expected = np.where(is_left[:, None], [1.0, 0.0, 0.0], [1.0, 1.0, 1.0])
+    np.testing.assert_allclose(sample_texture(textured), expected, atol=1e-6)
+
+
+def test_png_refuses_what_is_no_color_image() -> None:
+    for image in (
+        np.zeros((4, 4), np.uint8),
+        np.zeros((4, 4, 4), np.uint8),
+        np.zeros((0, 4, 3), np.uint8),
+    ):
+        with pytest.raises(ValueError, match="nonempty"):
+            _ = PngWriter().encode(image)
+
+
+def test_candidates_need_one_view_and_score_per_face() -> None:
+    zeros = np.zeros(2, np.int64)
+    with pytest.raises(ValueError, match="one face, view, and score"):
+        _ = ViewCandidates(zeros, zeros, np.ones(1), 1, 1)
+    for faces, views in (([-1], [0]), ([0], [-1]), ([0], [1]), ([1], [0])):
+        with pytest.raises(ValueError, match="out of range"):
+            _ = ViewCandidates(np.array(faces), np.array(views), np.ones(1), 1, 1)

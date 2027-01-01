@@ -7,8 +7,10 @@ import numpy as np
 import pytest
 
 from surface_reconstruction import (
+    ComponentFilter,
     MeshComponents,
     OrientedPoints,
+    PointVisibility,
     TriangleMesh,
     UnitCube,
 )
@@ -107,3 +109,58 @@ def test_unit_cube() -> None:
     assert UnitCube.enclosing(points[:1], 2.0).size == 1.0
     with pytest.raises(ValueError, match="at least one"):
         _ = UnitCube.enclosing(points, 0.5)
+
+
+def test_oriented_points_refuse_attributes_of_other_lengths() -> None:
+    points, normals = np.zeros((2, 3)), np.ones((2, 3))
+    weighted = OrientedPoints(points, normals, weights=np.array([1.0, 3.0]))
+    np.testing.assert_array_equal(weighted.point_weights, [1.0, 3.0])
+    assert not weighted.point_weights.flags.writeable
+    with pytest.raises(ValueError, match="must be finite"):
+        _ = OrientedPoints(np.full((2, 3), np.inf), normals)
+    with pytest.raises(ValueError, match="one RGB color"):
+        _ = OrientedPoints(points, normals, np.zeros((1, 3), dtype=np.uint8))
+    with pytest.raises(ValueError, match="one weight"):
+        _ = OrientedPoints(points, normals, weights=np.ones(3))
+    nobody = PointVisibility(
+        np.zeros((1, 3)), np.zeros(4, dtype=np.int64), np.zeros(0, dtype=np.int64)
+    )
+    with pytest.raises(ValueError, match="cover every point"):
+        _ = OrientedPoints(points, normals, visibility=nobody)
+
+
+@pytest.mark.parametrize("offsets", [[], [1, 2], [0, 2, 1, 2], [0, 1], [0, 3]], ids=str)
+def test_visibility_offsets_cover_the_views_in_order(offsets: list[int]) -> None:
+    with pytest.raises(ValueError, match="Invalid offsets"):
+        _ = PointVisibility(
+            np.zeros((2, 3)), np.array(offsets, dtype=np.int64), np.array([0, 1])
+        )
+
+
+def test_visibility_names_existing_cameras() -> None:
+    offsets = np.array([0, 1])
+    for view in (-1, 2):
+        with pytest.raises(ValueError, match="Invalid view indices"):
+            _ = PointVisibility(np.zeros((2, 3)), offsets, np.array([view]))
+    for centers in (np.zeros((2, 2)), np.full((2, 3), np.nan)):
+        with pytest.raises(ValueError, match="Invalid camera centers"):
+            _ = PointVisibility(centers, offsets, np.array([0]))
+
+
+def test_unit_cubes_are_finite_and_enclose_something() -> None:
+    for origin in (np.zeros(2), np.full(3, np.nan)):
+        with pytest.raises(ValueError, match="Invalid origin"):
+            _ = UnitCube(origin, 1.0)
+    for size in (0.0, math.inf):
+        with pytest.raises(ValueError, match="Invalid size"):
+            _ = UnitCube(np.zeros(3), size)
+    with pytest.raises(ValueError, match="at least one is needed"):
+        _ = UnitCube.enclosing(np.zeros((0, 3)), 1.0)
+
+
+def test_an_empty_mesh_has_no_components() -> None:
+    empty = TriangleMesh(np.zeros((0, 3)), np.zeros((0, 3), dtype=np.int64))
+    components = MeshComponents.from_mesh(empty)
+    assert components.count == 0
+    assert len(components.face_labels) == 0
+    assert ComponentFilter().filter(empty).face_count == 0
