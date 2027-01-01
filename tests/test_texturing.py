@@ -622,3 +622,26 @@ def test_views_keep_their_own_copy_of_the_image() -> None:
     image[:] = 255
     assert not np.any(view.image)
     assert not view.image.flags.writeable
+
+
+def test_panorama_coverage_does_not_depend_on_the_unit_of_length() -> None:
+    intrinsic = SingleIntrinsic(
+        camera_model=EquirectangularCameraModel.from_image_size(
+            width=256, height=128, corner_offset=-0.5
+        ),
+        image_size=np.array([256, 128]),
+        pixel_origin=PixelOrigin.CENTER,
+    )
+    # The camera is at the origin, so scaling the mesh only changes the unit.
+    extrinsic = look_at(np.zeros(3), np.array([1.0, 0.0, 0.0]), 256, 128, 1.0).extrinsic
+    camera = SingleCameraParameter(intrinsic=intrinsic, extrinsic=extrinsic)
+    view = TextureView(image=np.zeros((128, 256, 3), np.uint8), camera=camera)
+    vertices = np.array(
+        [[-2.0, -0.5, -0.5], [-2.0, 0.5, -0.5], [-2.0, 0.5, 0.5], [-2.0, -0.5, 0.5]]
+    )
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    rasterizer = MeshRasterizer(device=Device.CPU)
+    expected = rasterizer.rasterize(view, vertices, faces).face_index.numpy()
+    small = rasterizer.rasterize(view, 1e-3 * vertices, faces).face_index.numpy()
+    assert np.count_nonzero(expected >= 0) > 200
+    np.testing.assert_array_equal(small, expected)
